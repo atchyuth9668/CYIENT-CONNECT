@@ -8,7 +8,7 @@ create extension if not exists pgcrypto;
 -- CORE TABLES
 -- ============================================
 
-create table schools (
+create table if not exists schools (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   code text not null unique,
@@ -23,7 +23,7 @@ create table schools (
   deleted_at timestamptz
 );
 
-create table staff_profiles (
+create table if not exists staff_profiles (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade,
   school_id uuid references schools(id) on delete set null,
@@ -38,7 +38,7 @@ create table staff_profiles (
   unique(user_id)
 );
 
-create table classes (
+create table if not exists classes (
   id uuid primary key default gen_random_uuid(),
   school_id uuid references schools(id) on delete cascade,
   name text not null,
@@ -50,7 +50,7 @@ create table classes (
   deleted_at timestamptz
 );
 
-create table students (
+create table if not exists students (
   id uuid primary key default gen_random_uuid(),
   school_id uuid references schools(id) on delete cascade,
   class_id uuid references classes(id) on delete set null,
@@ -66,7 +66,7 @@ create table students (
 -- ATTENDANCE (Trainer)
 -- ============================================
 
-create table trainer_attendance (
+create table if not exists trainer_attendance (
   id uuid primary key default gen_random_uuid(),
   trainer_id uuid references staff_profiles(id) on delete cascade,
   school_id uuid references schools(id) on delete cascade,
@@ -91,7 +91,7 @@ create table trainer_attendance (
 -- STUDENT ATTENDANCE
 -- ============================================
 
-create table student_attendance (
+create table if not exists student_attendance (
   id uuid primary key default gen_random_uuid(),
   school_id uuid references schools(id) on delete cascade,
   class_id uuid references classes(id) on delete cascade,
@@ -111,7 +111,7 @@ create table student_attendance (
 -- LEAVE REQUESTS
 -- ============================================
 
-create table leave_requests (
+create table if not exists leave_requests (
   id uuid primary key default gen_random_uuid(),
   trainer_id uuid references staff_profiles(id) on delete cascade,
   school_id uuid references schools(id) on delete cascade,
@@ -133,7 +133,7 @@ create table leave_requests (
 -- ISSUE REPORTS & APPROVAL FLOW
 -- ============================================
 
-create table issue_reports (
+create table if not exists issue_reports (
   id uuid primary key default gen_random_uuid(),
   trainer_id uuid references staff_profiles(id) on delete cascade,
   school_id uuid references schools(id) on delete cascade,
@@ -160,7 +160,7 @@ create table issue_reports (
   deleted_at timestamptz
 );
 
-create table issue_approval_history (
+create table if not exists issue_approval_history (
   id uuid primary key default gen_random_uuid(),
   issue_report_id uuid references issue_reports(id) on delete cascade,
   actor_id uuid references staff_profiles(id) on delete set null,
@@ -175,7 +175,7 @@ create table issue_approval_history (
 -- AUDIT LOG
 -- ============================================
 
-create table audit_log (
+create table if not exists audit_log (
   id uuid primary key default gen_random_uuid(),
   table_name text not null,
   record_id uuid not null,
@@ -191,7 +191,7 @@ create table audit_log (
 -- SERVICE PROVIDER ASSIGNMENTS
 -- ============================================
 
-create table service_provider_assignments (
+create table if not exists service_provider_assignments (
   id uuid primary key default gen_random_uuid(),
   service_provider_id uuid references staff_profiles(id) on delete cascade,
   school_id uuid references schools(id) on delete cascade,
@@ -524,43 +524,43 @@ create policy "service_provider_assignments_select_all" on service_provider_assi
 -- INDEXES FOR SCALABILITY (5-year, 50 schools)
 -- ============================================
 
-create index idx_trainer_attendance_trainer_id on trainer_attendance(trainer_id);
-create index idx_trainer_attendance_school_id on trainer_attendance(school_id);
-create index idx_trainer_attendance_check_in_time on trainer_attendance(check_in_time);
-create index idx_trainer_attendance_idempotency on trainer_attendance(idempotency_key);
+create index if not exists idx_trainer_attendance_trainer_id on trainer_attendance(trainer_id);
+create index if not exists idx_trainer_attendance_school_id on trainer_attendance(school_id);
+create index if not exists idx_trainer_attendance_check_in_time on trainer_attendance(check_in_time);
+create index if not exists idx_trainer_attendance_idempotency on trainer_attendance(idempotency_key);
 
-create index idx_student_attendance_school_date on student_attendance(school_id, attendance_date);
-create index idx_student_attendance_class_date on student_attendance(class_id, attendance_date);
-create index idx_student_attendance_student on student_attendance(student_id);
-create index idx_student_attendance_idempotency on student_attendance(idempotency_key);
+create index if not exists idx_student_attendance_school_date on student_attendance(school_id, attendance_date);
+create index if not exists idx_student_attendance_class_date on student_attendance(class_id, attendance_date);
+create index if not exists idx_student_attendance_student on student_attendance(student_id);
+create index if not exists idx_student_attendance_idempotency on student_attendance(idempotency_key);
 
-create index idx_leave_requests_trainer_id on leave_requests(trainer_id);
-create index idx_leave_requests_school_id on leave_requests(school_id);
-create index idx_leave_requests_status on leave_requests(status);
-create index idx_leave_requests_idempotency on leave_requests(idempotency_key);
+create index if not exists idx_leave_requests_trainer_id on leave_requests(trainer_id);
+create index if not exists idx_leave_requests_school_id on leave_requests(school_id);
+create index if not exists idx_leave_requests_status on leave_requests(status);
+create index if not exists idx_leave_requests_idempotency on leave_requests(idempotency_key);
 
-create index idx_issue_reports_trainer_id on issue_reports(trainer_id);
-create index idx_issue_reports_school_id on issue_reports(school_id);
-create index idx_issue_reports_status on issue_reports(status);
-create index idx_issue_reports_service_provider on issue_reports(service_provider_id);
-create index idx_issue_reports_idempotency on issue_reports(idempotency_key);
+create index if not exists idx_issue_reports_trainer_id on issue_reports(trainer_id);
+create index if not exists idx_issue_reports_school_id on issue_reports(school_id);
+create index if not exists idx_issue_reports_status on issue_reports(status);
+create index if not exists idx_issue_reports_service_provider on issue_reports(service_provider_id);
+create index if not exists idx_issue_reports_idempotency on issue_reports(idempotency_key);
 
-create index idx_issue_approval_history_issue_id on issue_approval_history(issue_report_id);
-create index idx_issue_approval_history_actor on issue_approval_history(actor_id);
+create index if not exists idx_issue_approval_history_issue_id on issue_approval_history(issue_report_id);
+create index if not exists idx_issue_approval_history_actor on issue_approval_history(actor_id);
 
-create index idx_audit_log_table_record on audit_log(table_name, record_id);
-create index idx_audit_log_created_at on audit_log(created_at);
+create index if not exists idx_audit_log_table_record on audit_log(table_name, record_id);
+create index if not exists idx_audit_log_created_at on audit_log(created_at);
 
-create index idx_students_school_class on students(school_id, class_id);
-create index idx_classes_school on classes(school_id);
+create index if not exists idx_students_school_class on students(school_id, class_id);
+create index if not exists idx_classes_school on classes(school_id);
 
 -- Soft delete indexes
-create index idx_schools_deleted_at on schools(deleted_at);
-create index idx_staff_profiles_deleted_at on staff_profiles(deleted_at);
-create index idx_classes_deleted_at on classes(deleted_at);
-create index idx_students_deleted_at on students(deleted_at);
-create index idx_leave_requests_deleted_at on leave_requests(deleted_at);
-create index idx_issue_reports_deleted_at on issue_reports(deleted_at);
+create index if not exists idx_schools_deleted_at on schools(deleted_at);
+create index if not exists idx_staff_profiles_deleted_at on staff_profiles(deleted_at);
+create index if not exists idx_classes_deleted_at on classes(deleted_at);
+create index if not exists idx_students_deleted_at on students(deleted_at);
+create index if not exists idx_leave_requests_deleted_at on leave_requests(deleted_at);
+create index if not exists idx_issue_reports_deleted_at on issue_reports(deleted_at);
 
 -- ============================================
 -- AUDIT TRIGGERS
