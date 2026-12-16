@@ -23,6 +23,7 @@ export default function TrainerAttendancePage() {
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>('')
   const [position, setPosition] = useState<Position | null>(null)
   const [geolocationError, setGeolocationError] = useState<string | null>(null)
+  const [gpsPermissionDenied, setGpsPermissionDenied] = useState(false)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState({ text: '', type: 'info' as 'info' | 'success' | 'error' })
   const [todayAttendance, setTodayAttendance] = useState<any>(null)
@@ -30,7 +31,20 @@ export default function TrainerAttendancePage() {
 
   useEffect(() => {
     loadProfile()
+    checkGeolocationPermission()
   }, [])
+
+  async function checkGeolocationPermission() {
+    if (!('permissions' in navigator)) return
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' })
+      if (status.state === 'denied') {
+        setGpsPermissionDenied(true)
+      }
+    } catch {
+      // permissions API not supported; geolocation errors will surface on getCurrentPosition
+    }
+  }
 
   async function loadProfile() {
     const p = await getCurrentUser()
@@ -84,7 +98,9 @@ export default function TrainerAttendancePage() {
         profile.role,
         position.latitude,
         position.longitude,
-        position.accuracy
+        position.accuracy,
+        false,
+        gpsPermissionDenied
       )
 
       if (result.success) {
@@ -210,6 +226,13 @@ export default function TrainerAttendancePage() {
           >
             <Clock className="w-5 h-5" />
             Enable location to check in
+          </button>
+        ) : profile.role !== 'admin' && gpsPermissionDenied ? (
+          <button
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-200 text-red-500 rounded-lg font-medium cursor-not-allowed"
+          >
+            <AlertCircle className="w-5 h-5" />
+            GPS permission denied - enable location access
           </button>
         ) : profile.role !== 'admin' && !selectedSchoolId ? (
           <button

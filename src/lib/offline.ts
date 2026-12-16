@@ -1,6 +1,8 @@
 const DB_NAME = 'cyient_ai_labs_offline'
 const DB_VERSION = 1
 
+import { createServerClient } from '@/lib/supabase'
+
 const STORES = [
   'trainer_attendance',
   'student_attendance',
@@ -65,6 +67,35 @@ export async function getPendingRecords<T>(storeName: string): Promise<T[]> {
     r.onsuccess = () => resolve(r.result as T[])
     r.onerror = () => reject(r.error)
   })
+}
+
+function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result as T)
+    req.onerror = (e) => reject(e)
+  })
+}
+
+export async function syncPendingRecords(storeName: string, table: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return
+  const db = await openDB()
+  const tx = db.transaction(storeName, 'readwrite')
+  const store = tx.objectStore(storeName)
+  const ids = await reqToPromise<string[]>(store.getAllKeys() as IDBRequest<string[]>)
+  const supabase = createServerClient()
+  for (const id of ids) {
+    const record = await reqToPromise<any>(store.get(id) as IDBRequest<any>)
+    if (!record || record.synced_at) continue
+    try {
+      const res = await supabase.from(table).upsert(record, { onConflict: 'idempotency_key' })
+      if (res.error) throw res.error
+      const updated = { ...record, synced_at: new Date().toISOString() }
+      await reqToPromise(store.put(updated) as unknown as IDBRequest<void>)
+    } catch {
+      // ignore per-record errors; continue
+    }
+  }
+  await txComplete(tx)
 }
 
 export async function markSynced(storeName: string, id: string): Promise<void> {

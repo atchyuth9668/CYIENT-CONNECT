@@ -22,11 +22,21 @@ export async function checkInTrainer(
   latitude: number,
   longitude: number,
   accuracyMeters: number | null = null,
-  isMockLocation = false
+  isMockLocation = false,
+  gpsPermissionDenied = false
 ): Promise<CheckInResult> {
   const supabase = createServerClient()
 
   const isAdmin = userRole === 'admin'
+
+  // GPS permission denied: block check-in for non-admins (admin override allowed)
+  if (!isAdmin && gpsPermissionDenied) {
+    return {
+      success: false,
+      error: 'GPS permission denied. Check-in blocked. Enable location access in your browser settings.',
+      gpsPermissionDenied: true,
+    }
+  }
 
   // Get school geofence data
   const { data: school } = await supabase
@@ -50,6 +60,15 @@ export async function checkInTrainer(
 
   const mockSuspected = isMockLocationSuspected(accuracyMeters, isMockLocation)
 
+  // Mock/spoofed location: block check-in for non-admins (admins may override)
+  if (!isAdmin && mockSuspected) {
+    return {
+      success: false,
+      error: 'Mock location suspected. Check-in blocked for safety.',
+      mockLocationSuspected: true,
+    }
+  }
+
   const idempotencyKey = `checkin_${trainerId}_${schoolId}_${Date.now()}`
 
   const record: Partial<TrainerAttendance> & {
@@ -63,7 +82,7 @@ export async function checkInTrainer(
     check_in_distance_meters: geofence.distanceMeters,
     status: 'present',
     geofence_violation: isAdmin ? false : geofence.violation,
-    gps_permission_denied: false,
+    gps_permission_denied: gpsPermissionDenied,
     mock_location_suspected: mockSuspected,
     gps_accuracy_meters: accuracyMeters ?? null,
     is_mock_location: isMockLocation,

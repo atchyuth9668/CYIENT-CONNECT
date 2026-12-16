@@ -48,6 +48,11 @@ export async function approveLeaveRequest(
   reject: boolean,
   rejectionReason?: string
 ): Promise<{ success: boolean; error?: string }> {
+  // Mandatory rejection reason for rejections
+  if (reject && (!rejectionReason || rejectionReason.trim() === '')) {
+    return { success: false, error: 'Rejection reason is required.' }
+  }
+
   const supabase = createServerClient()
 
   const updates: Partial<LeaveRequest> = {

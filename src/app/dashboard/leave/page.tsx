@@ -181,7 +181,11 @@ export default function LeaveRequestsPage() {
                           </button>
                           <button
                             onClick={() => {
-                              const reason = window.prompt('Rejection reason:')
+                              const reason = window.prompt('Rejection reason (required):')
+                              if (reason !== null && reason.trim() === '') {
+                                setMessage({ text: 'Rejection reason is required.', type: 'error' })
+                                return
+                              }
                               if (reason) handleAction(req.id, false, reason)
                             }}
                             className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"

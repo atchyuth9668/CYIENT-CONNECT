@@ -53,6 +53,11 @@ export async function updateIssueStatus(
   notes?: string,
   rejectionReason?: string
 ): Promise<{ success: boolean; error?: string }> {
+  // Rejection at any stage requires a mandatory rejection reason
+  if (status === 'rejected' && (!rejectionReason || rejectionReason.trim() === '')) {
+    return { success: false, error: 'Rejection reason is required.' }
+  }
+
   const supabase = createServerClient()
 
   const updates: Partial<IssueReport> = { status, updated_at: new Date().toISOString() }
@@ -63,6 +68,32 @@ export async function updateIssueStatus(
   if (status === 'pending_admin_approval') updates.current_approval_stage = 'admin'
   if (status === 'approved') updates.current_approval_stage = null
   if (status === 'rejected') updates.current_approval_stage = null
+
+  // Server-side validation of allowed transitions
+  const { data: current } = await supabase
+    .from('issue_reports')
+    .select('status, current_approval_stage')
+    .eq('id', issueId)
+    .single()
+
+  if (!current) {
+    return { success: false, error: 'Issue not found' }
+  }
+
+  const validTransitions: Record<string, IssueReport['status'][]> = {
+    reported: ['inspected', 'rejected'],
+    inspected: ['resolved', 'rejected'],
+    resolved: ['pending_teacher_approval', 'rejected'],
+    pending_teacher_approval: ['pending_admin_approval', 'rejected'],
+    pending_admin_approval: ['approved', 'rejected'],
+  }
+
+  if (!validTransitions[current.status]?.includes(status)) {
+    return {
+      success: false,
+      error: `Invalid transition from ${current.status} to ${status}`,
+    }
+  }
 
   const { error } = await supabase.from('issue_reports').update(updates).eq('id', issueId)
 
