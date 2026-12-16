@@ -18,12 +18,15 @@ export interface CheckInResult {
 export async function checkInTrainer(
   schoolId: string,
   trainerId: string,
+  userRole: string,
   latitude: number,
   longitude: number,
   accuracyMeters: number | null = null,
   isMockLocation = false
 ): Promise<CheckInResult> {
   const supabase = createServerClient()
+
+  const isAdmin = userRole === 'admin'
 
   // Get school geofence data
   const { data: school } = await supabase
@@ -59,7 +62,7 @@ export async function checkInTrainer(
     check_in_longitude: longitude,
     check_in_distance_meters: geofence.distanceMeters,
     status: 'present',
-    geofence_violation: geofence.violation,
+    geofence_violation: isAdmin ? false : geofence.violation,
     gps_permission_denied: false,
     mock_location_suspected: mockSuspected,
     gps_accuracy_meters: accuracyMeters ?? null,
@@ -71,14 +74,14 @@ export async function checkInTrainer(
     await queueOfflineRecord('trainer_attendance', record)
     return {
       success: true,
-      withinGeofence: geofence.withinGeofence,
+      withinGeofence: isAdmin ? true : geofence.withinGeofence,
       distanceMeters: geofence.distanceMeters,
-      geofenceViolation: geofence.violation,
+      geofenceViolation: false,
       mockLocationSuspected: mockSuspected,
     }
   }
 
-  if (geofence.violation) {
+  if (!isAdmin && geofence.violation) {
     return {
       success: false,
       error: 'You are outside the allowed geofence radius.',
@@ -146,6 +149,18 @@ export async function getTodayTrainerAttendance(
     .gte('created_at', `${date}T00:00:00Z`)
     .lt('created_at', `${date}T23:59:59Z`)
     .maybeSingle()
+
+  return { data, error }
+}
+
+export async function getSchool(schoolId: string) {
+  const supabase = createServerClient()
+  const { data, error } = await supabase
+    .from('schools')
+    .select('*')
+    .eq('id', schoolId)
+    .is('deleted_at', null)
+    .single()
 
   return { data, error }
 }

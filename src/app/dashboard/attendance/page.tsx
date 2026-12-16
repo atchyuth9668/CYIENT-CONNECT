@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { checkInTrainer, checkOutTrainer, getTodayTrainerAttendance } from '@/actions/attendance'
+import { checkInTrainer, checkOutTrainer, getTodayTrainerAttendance, getSchool } from '@/actions/attendance'
 import { getCurrentUser } from '@/lib/auth'
 import { checkGeofence } from '@/lib/geofence'
 import { Clock, AlertCircle, CheckCircle, Loader2, Smartphone, MapPin } from 'lucide-react'
@@ -30,7 +30,8 @@ export default function TrainerAttendancePage() {
     const p = await getCurrentUser()
     setProfile(p)
     if (p?.school_id) {
-      // Fetch school details would go here via server action
+      const { data } = await getSchool(p.school_id)
+      setSchool(data)
     }
   }
 
@@ -65,6 +66,7 @@ export default function TrainerAttendancePage() {
       const result = await checkInTrainer(
         school?.id || '',
         profile.id,
+        profile.role,
         position.latitude,
         position.longitude,
         position.accuracy
