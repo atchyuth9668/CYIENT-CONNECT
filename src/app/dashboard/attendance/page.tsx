@@ -1,10 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { checkInTrainer, checkOutTrainer, getTodayTrainerAttendance, getSchool } from '@/actions/attendance'
+import { checkInTrainer, checkOutTrainer, getTodayTrainerAttendance, getSchool, getSchools } from '@/actions/attendance'
 import { getCurrentUser } from '@/lib/auth'
-import { checkGeofence } from '@/lib/geofence'
-import { Clock, AlertCircle, CheckCircle, Loader2, Smartphone, MapPin } from 'lucide-react'
+import { Clock, AlertCircle, CheckCircle, Loader2, Smartphone, MapPin, Users, Building2 } from 'lucide-react'
 
 interface Position {
   latitude: number
@@ -12,9 +11,16 @@ interface Position {
   accuracy?: number
 }
 
+interface SchoolOption {
+  id: string
+  name: string
+}
+
 export default function TrainerAttendancePage() {
   const [profile, setProfile] = useState<any>(null)
   const [school, setSchool] = useState<any>(null)
+  const [schools, setSchools] = useState<SchoolOption[]>([])
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>('')
   const [position, setPosition] = useState<Position | null>(null)
   const [geolocationError, setGeolocationError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -29,9 +35,14 @@ export default function TrainerAttendancePage() {
   async function loadProfile() {
     const p = await getCurrentUser()
     setProfile(p)
-    if (p?.school_id) {
+    if (p?.role === 'admin') {
+      const { data } = await getSchools()
+      setSchools(data || [])
+      setSelectedSchoolId('')
+    } else if (p?.school_id) {
       const { data } = await getSchool(p.school_id)
       setSchool(data)
+      setSelectedSchoolId(p.school_id)
     }
   }
 
@@ -59,12 +70,16 @@ export default function TrainerAttendancePage() {
 
   async function handleCheckIn() {
     if (!position || !profile) return
+    if (profile.role !== 'admin' && !selectedSchoolId) {
+      setMessage({ text: 'Please select a school before checking in.', type: 'error' })
+      return
+    }
     setLoading(true)
     setCheckingIn(true)
 
     try {
       const result = await checkInTrainer(
-        school?.id || '',
+        selectedSchoolId,
         profile.id,
         profile.role,
         position.latitude,
@@ -73,16 +88,10 @@ export default function TrainerAttendancePage() {
       )
 
       if (result.success) {
-        setMessage({
-          text: 'Check-in successful!',
-          type: 'success',
-        })
+        setMessage({ text: 'Check-in successful!', type: 'success' })
         setTodayAttendance(result)
       } else {
-        setMessage({
-          text: result.error || 'Check-in failed',
-          type: 'error',
-        })
+        setMessage({ text: result.error || 'Check-in failed', type: 'error' })
       }
     } catch (err: any) {
       setMessage({ text: err.message, type: 'error' })
@@ -115,8 +124,8 @@ export default function TrainerAttendancePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-800">Trainer Attendance</h1>
-        <p className="text-gray-600">Check in to your school using geofencing</p>
+        <h1 className="text-2xl font-bold text-gray-800">{profile.role === 'admin' ? 'Admin Check-in' : 'Trainer Attendance'}</h1>
+        <p className="text-gray-600">{profile.role === 'admin' ? 'Check in from anywhere (geofence bypassed)' : 'Check in to your school using geofencing'}</p>
       </div>
 
       {message.text && (
@@ -131,6 +140,23 @@ export default function TrainerAttendancePage() {
         >
           {message.type === 'success' ? <CheckCircle className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
           <span>{message.text}</span>
+        </div>
+      )}
+
+      {profile.role === 'admin' && (
+        <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-800 mb-4">Select School</h2>
+          <p className="text-sm text-gray-600 mb-3">Choose a school to check in to:</p>
+          <select
+            value={selectedSchoolId}
+            onChange={(e) => setSelectedSchoolId(e.target.value)}
+            className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
+          >
+            <option value="">Select a school...</option>
+            {schools.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
         </div>
       )}
 
@@ -184,6 +210,13 @@ export default function TrainerAttendancePage() {
           >
             <Clock className="w-5 h-5" />
             Enable location to check in
+          </button>
+        ) : profile.role !== 'admin' && !selectedSchoolId ? (
+          <button
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gray-200 text-gray-500 rounded-lg font-medium cursor-not-allowed"
+          >
+            <Building2 className="w-5 h-5" />
+            Select a school first
           </button>
         ) : isCheckedIn ? (
           <button

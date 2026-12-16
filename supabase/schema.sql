@@ -26,7 +26,7 @@ create table schools (
 create table staff_profiles (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade,
-  school_id uuid references schools(id) on delete cascade,
+  school_id uuid references schools(id) on delete set null,
   role text not null check (role in ('admin', 'trainer', 'service_provider')),
   full_name text not null,
   email text,
@@ -35,7 +35,7 @@ create table staff_profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
-  unique(user_id, school_id)
+  unique(user_id)
 );
 
 create table classes (
@@ -215,10 +215,16 @@ alter table issue_approval_history enable row level security;
 alter table audit_log enable row level security;
 alter table service_provider_assignments enable row level security;
 
--- Schools: admins see all, trainers/SP see their own school
-create policy "schools_select_own" on schools for select
+-- Schools: admins see all schools, trainers/SP see their own school
+create policy "schools_select_all" on schools for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = schools.id
@@ -246,14 +252,20 @@ create policy "schools_update_admin" on schools for update
     )
   );
 
--- Staff profiles
-create policy "staff_profiles_select_school" on staff_profiles for select
+-- Staff profiles: admins see all, others see their own school
+create policy "staff_profiles_select_all" on staff_profiles for select
   using (
     exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
-      and sp.school_id = staff_profiles.school_id
+      and sp.role = 'admin'
       and sp.deleted_at is null
+    )
+    or (
+      staff_profiles.id = (
+        select id from staff_profiles where user_id = auth.uid() limit 1
+      )
+      and staff_profiles.deleted_at is null
     )
   );
 
@@ -267,10 +279,16 @@ create policy "staff_profiles_insert_admin" on staff_profiles for insert
     )
   );
 
--- Classes
-create policy "classes_select_school" on classes for select
+-- Classes: admins see all, others see their own school
+create policy "classes_select_all" on classes for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = classes.school_id
@@ -283,16 +301,24 @@ create policy "classes_insert_admin_trainer" on classes for insert
     exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
-      and sp.role in ('admin', 'trainer')
-      and sp.school_id = classes.school_id
       and sp.deleted_at is null
+      and (
+        sp.role = 'admin'
+        or (sp.role = 'trainer' and sp.school_id = classes.school_id)
+      )
     )
   );
 
--- Students
-create policy "students_select_school" on students for select
+-- Students: admins see all, others see their own school
+create policy "students_select_all" on students for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = students.school_id
@@ -305,16 +331,24 @@ create policy "students_insert_admin_trainer" on students for insert
     exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
-      and sp.role in ('admin', 'trainer')
-      and sp.school_id = students.school_id
       and sp.deleted_at is null
+      and (
+        sp.role = 'admin'
+        or (sp.role = 'trainer' and sp.school_id = students.school_id)
+      )
     )
   );
 
--- Trainer attendance
-create policy "trainer_attendance_select_school" on trainer_attendance for select
+-- Trainer attendance: admins see all, others see their own school
+create policy "trainer_attendance_select_all" on trainer_attendance for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = trainer_attendance.school_id
@@ -335,15 +369,20 @@ create policy "trainer_attendance_update_admin" on trainer_attendance for update
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.role = 'admin'
-      and sp.school_id = trainer_attendance.school_id
       and sp.deleted_at is null
     )
   );
 
--- Student attendance
-create policy "student_attendance_select_school" on student_attendance for select
+-- Student attendance: admins see all, others see their own school
+create policy "student_attendance_select_all" on student_attendance for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = student_attendance.school_id
@@ -356,16 +395,24 @@ create policy "student_attendance_insert_trainer_admin" on student_attendance fo
     exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
-      and sp.role in ('admin', 'trainer')
-      and sp.school_id = student_attendance.school_id
       and sp.deleted_at is null
+      and (
+        sp.role = 'admin'
+        or (sp.role = 'trainer' and sp.school_id = student_attendance.school_id)
+      )
     )
   );
 
--- Leave requests
-create policy "leave_requests_select_school" on leave_requests for select
+-- Leave requests: admins see all, others see their own school
+create policy "leave_requests_select_all" on leave_requests for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = leave_requests.school_id
@@ -386,15 +433,20 @@ create policy "leave_requests_update_admin" on leave_requests for update
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.role = 'admin'
-      and sp.school_id = leave_requests.school_id
       and sp.deleted_at is null
     )
   );
 
--- Issue reports
-create policy "issue_reports_select_school" on issue_reports for select
+-- Issue reports: admins see all, others see their own school
+create policy "issue_reports_select_all" on issue_reports for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = issue_reports.school_id
@@ -414,7 +466,6 @@ create policy "issue_reports_update_involved" on issue_reports for update
     exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
-      and sp.school_id = issue_reports.school_id
       and sp.deleted_at is null
       and (
         sp.role = 'admin'
@@ -424,10 +475,16 @@ create policy "issue_reports_update_involved" on issue_reports for update
     )
   );
 
--- Issue approval history
-create policy "issue_approval_history_select_school" on issue_approval_history for select
+-- Issue approval history: admins see all, others see their own school
+create policy "issue_approval_history_select_all" on issue_approval_history for select
   using (
     exists (
+      select 1 from staff_profiles sp
+      where sp.user_id = auth.uid()
+      and sp.role = 'admin'
+      and sp.deleted_at is null
+    )
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id in (
@@ -446,8 +503,8 @@ create policy "issue_approval_history_insert_involved" on issue_approval_history
     )
   );
 
--- Audit log: admins and the actor can read
-create policy "audit_log_select" on audit_log for select
+-- Service provider assignments: admins see all, others see their own school
+create policy "service_provider_assignments_select_all" on service_provider_assignments for select
   using (
     exists (
       select 1 from staff_profiles sp
@@ -455,18 +512,7 @@ create policy "audit_log_select" on audit_log for select
       and sp.role = 'admin'
       and sp.deleted_at is null
     )
-    or actor_id = (
-      select id from staff_profiles where user_id = auth.uid() limit 1
-    )
-  );
-
-create policy "audit_log_insert_system" on audit_log for insert
-  with check (true);
-
--- Service provider assignments
-create policy "service_provider_assignments_select" on service_provider_assignments for select
-  using (
-    exists (
+    or exists (
       select 1 from staff_profiles sp
       where sp.user_id = auth.uid()
       and sp.school_id = service_provider_assignments.school_id

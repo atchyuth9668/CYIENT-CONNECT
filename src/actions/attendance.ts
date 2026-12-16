@@ -164,3 +164,14 @@ export async function getSchool(schoolId: string) {
 
   return { data, error }
 }
+
+export async function getSchools() {
+  const supabase = createServerClient()
+  const { data, error } = await supabase
+    .from('schools')
+    .select('id, name')
+    .is('deleted_at', null)
+    .order('name', { ascending: true })
+
+  return { data, error }
+}
