@@ -216,6 +216,7 @@ alter table audit_log enable row level security;
 alter table service_provider_assignments enable row level security;
 
 -- Schools: admins see all schools, trainers/SP see their own school
+drop policy if exists "schools_select_all" on schools;
 create policy "schools_select_all" on schools for select
   using (
     exists (
@@ -232,6 +233,7 @@ create policy "schools_select_all" on schools for select
     )
   );
 
+drop policy if exists "schools_insert_admin" on schools;
 create policy "schools_insert_admin" on schools for insert
   with check (
     exists (
@@ -242,6 +244,7 @@ create policy "schools_insert_admin" on schools for insert
     )
   );
 
+drop policy if exists "schools_update_admin" on schools;
 create policy "schools_update_admin" on schools for update
   using (
     exists (
@@ -253,6 +256,7 @@ create policy "schools_update_admin" on schools for update
   );
 
 -- Staff profiles: admins see all, others see their own school
+drop policy if exists "staff_profiles_select_all" on staff_profiles;
 create policy "staff_profiles_select_all" on staff_profiles for select
   using (
     exists (
@@ -269,6 +273,7 @@ create policy "staff_profiles_select_all" on staff_profiles for select
     )
   );
 
+drop policy if exists "staff_profiles_insert_admin" on staff_profiles;
 create policy "staff_profiles_insert_admin" on staff_profiles for insert
   with check (
     exists (
@@ -280,6 +285,7 @@ create policy "staff_profiles_insert_admin" on staff_profiles for insert
   );
 
 -- Classes: admins see all, others see their own school
+drop policy if exists "classes_select_all" on classes;
 create policy "classes_select_all" on classes for select
   using (
     exists (
@@ -296,6 +302,7 @@ create policy "classes_select_all" on classes for select
     )
   );
 
+drop policy if exists "classes_insert_admin_trainer" on classes;
 create policy "classes_insert_admin_trainer" on classes for insert
   with check (
     exists (
@@ -310,6 +317,7 @@ create policy "classes_insert_admin_trainer" on classes for insert
   );
 
 -- Students: admins see all, others see their own school
+drop policy if exists "students_select_all" on students;
 create policy "students_select_all" on students for select
   using (
     exists (
@@ -326,6 +334,7 @@ create policy "students_select_all" on students for select
     )
   );
 
+drop policy if exists "students_insert_admin_trainer" on students;
 create policy "students_insert_admin_trainer" on students for insert
   with check (
     exists (
@@ -340,6 +349,7 @@ create policy "students_insert_admin_trainer" on students for insert
   );
 
 -- Trainer attendance: admins see all, others see their own school
+drop policy if exists "trainer_attendance_select_all" on trainer_attendance;
 create policy "trainer_attendance_select_all" on trainer_attendance for select
   using (
     exists (
@@ -356,6 +366,7 @@ create policy "trainer_attendance_select_all" on trainer_attendance for select
     )
   );
 
+drop policy if exists "trainer_attendance_insert_own" on trainer_attendance;
 create policy "trainer_attendance_insert_own" on trainer_attendance for insert
   with check (
     auth.uid() = (
@@ -363,6 +374,7 @@ create policy "trainer_attendance_insert_own" on trainer_attendance for insert
     )
   );
 
+drop policy if exists "trainer_attendance_update_admin" on trainer_attendance;
 create policy "trainer_attendance_update_admin" on trainer_attendance for update
   using (
     exists (
@@ -374,6 +386,7 @@ create policy "trainer_attendance_update_admin" on trainer_attendance for update
   );
 
 -- Student attendance: admins see all, others see their own school
+drop policy if exists "student_attendance_select_all" on student_attendance;
 create policy "student_attendance_select_all" on student_attendance for select
   using (
     exists (
@@ -390,6 +403,7 @@ create policy "student_attendance_select_all" on student_attendance for select
     )
   );
 
+drop policy if exists "student_attendance_insert_trainer_admin" on student_attendance;
 create policy "student_attendance_insert_trainer_admin" on student_attendance for insert
   with check (
     exists (
@@ -404,6 +418,7 @@ create policy "student_attendance_insert_trainer_admin" on student_attendance fo
   );
 
 -- Leave requests: admins see all, others see their own school
+drop policy if exists "leave_requests_select_all" on leave_requests;
 create policy "leave_requests_select_all" on leave_requests for select
   using (
     exists (
@@ -420,6 +435,7 @@ create policy "leave_requests_select_all" on leave_requests for select
     )
   );
 
+drop policy if exists "leave_requests_insert_own" on leave_requests;
 create policy "leave_requests_insert_own" on leave_requests for insert
   with check (
     auth.uid() = (
@@ -427,6 +443,7 @@ create policy "leave_requests_insert_own" on leave_requests for insert
     )
   );
 
+drop policy if exists "leave_requests_update_admin" on leave_requests;
 create policy "leave_requests_update_admin" on leave_requests for update
   using (
     exists (
@@ -438,6 +455,7 @@ create policy "leave_requests_update_admin" on leave_requests for update
   );
 
 -- Issue reports: admins see all, others see their own school
+drop policy if exists "issue_reports_select_all" on issue_reports;
 create policy "issue_reports_select_all" on issue_reports for select
   using (
     exists (
@@ -454,6 +472,7 @@ create policy "issue_reports_select_all" on issue_reports for select
     )
   );
 
+drop policy if exists "issue_reports_insert_own" on issue_reports;
 create policy "issue_reports_insert_own" on issue_reports for insert
   with check (
     auth.uid() = (
@@ -461,6 +480,7 @@ create policy "issue_reports_insert_own" on issue_reports for insert
     )
   );
 
+drop policy if exists "issue_reports_update_involved" on issue_reports;
 create policy "issue_reports_update_involved" on issue_reports for update
   using (
     exists (
@@ -476,6 +496,7 @@ create policy "issue_reports_update_involved" on issue_reports for update
   );
 
 -- Issue approval history: admins see all, others see their own school
+drop policy if exists "issue_approval_history_select_all" on issue_approval_history;
 create policy "issue_approval_history_select_all" on issue_approval_history for select
   using (
     exists (
@@ -494,6 +515,7 @@ create policy "issue_approval_history_select_all" on issue_approval_history for 
     )
   );
 
+drop policy if exists "issue_approval_history_insert_involved" on issue_approval_history;
 create policy "issue_approval_history_insert_involved" on issue_approval_history for insert
   with check (
     exists (
@@ -504,6 +526,7 @@ create policy "issue_approval_history_insert_involved" on issue_approval_history
   );
 
 -- Service provider assignments: admins see all, others see their own school
+drop policy if exists "service_provider_assignments_select_all" on service_provider_assignments;
 create policy "service_provider_assignments_select_all" on service_provider_assignments for select
   using (
     exists (
@@ -599,14 +622,19 @@ begin
 end;
 $$;
 
+drop trigger if exists trg_audit_schools on schools;
 create trigger trg_audit_schools after insert or update or delete on schools
   for each row execute function public.audit_trigger_func();
+drop trigger if exists trg_audit_trainer_attendance on trainer_attendance;
 create trigger trg_audit_trainer_attendance after insert or update or delete on trainer_attendance
   for each row execute function public.audit_trigger_func();
+drop trigger if exists trg_audit_leave_requests on leave_requests;
 create trigger trg_audit_leave_requests after insert or update or delete on leave_requests
   for each row execute function public.audit_trigger_func();
+drop trigger if exists trg_audit_issue_reports on issue_reports;
 create trigger trg_audit_issue_reports after insert or update or delete on issue_reports
   for each row execute function public.audit_trigger_func();
+drop trigger if exists trg_audit_student_attendance on student_attendance;
 create trigger trg_audit_student_attendance after insert or update or delete on student_attendance
   for each row execute function public.audit_trigger_func();
 
@@ -622,11 +650,19 @@ begin
 end;
 $$;
 
+drop trigger if exists trg_updated_at_schools on schools;
 create trigger trg_updated_at_schools before update on schools for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_staff_profiles on staff_profiles;
 create trigger trg_updated_at_staff_profiles before update on staff_profiles for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_classes on classes;
 create trigger trg_updated_at_classes before update on classes for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_students on students;
 create trigger trg_updated_at_students before update on students for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_trainer_attendance on trainer_attendance;
 create trigger trg_updated_at_trainer_attendance before update on trainer_attendance for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_student_attendance on student_attendance;
 create trigger trg_updated_at_student_attendance before update on student_attendance for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_leave_requests on leave_requests;
 create trigger trg_updated_at_leave_requests before update on leave_requests for each row execute function public.set_updated_at();
+drop trigger if exists trg_updated_at_issue_reports on issue_reports;
 create trigger trg_updated_at_issue_reports before update on issue_reports for each row execute function public.set_updated_at();
