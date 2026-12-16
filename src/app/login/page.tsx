@@ -1,11 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { signIn } from '@/lib/auth'
 import { Mail, Lock, ShieldCheck, ArrowRight } from 'lucide-react'
 
 export default function LoginPage() {
+  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -16,7 +17,12 @@ export default function LoginPage() {
     setLoading(true)
     setError('')
     const { error: err } = await signIn(email, password)
-    if (err) setError(err.message)
+    if (err) {
+      setError(err.message)
+    } else {
+      router.replace('/dashboard')
+      router.refresh()
+    }
     setLoading(false)
   }
 

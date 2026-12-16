@@ -1,10 +1,5 @@
-const CACHE_NAME = 'cyient-ai-labs-v1'
-const STATIC_ASSETS = [
-  '/',
-  '/login',
-  '/dashboard',
-  '/manifest.json',
-]
+const CACHE_NAME = 'cyient-ai-labs-v2'
+const STATIC_ASSETS = ['/manifest.json']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -13,6 +8,11 @@ self.addEventListener('install', (event) => {
 })
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.mode === 'navigate') {
+    event.respondWith(fetch(event.request))
+    return
+  }
+
   event.respondWith(
     caches.match(event.request).then((response) => {
       if (response) return response
