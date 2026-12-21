@@ -17,6 +17,7 @@ Next.js App Router application using Supabase Authentication, PostgreSQL row-lev
 ## Workflows
 
 - Admin: create a school and first trainer in one submission, automatically resolving coordinates from supported Google Maps pin/share links; edit school location and geofence; active/inactive status; assign/edit additional trainers and service providers; automatically provision new trainer accounts; link an **existing** Auth user by email only when intended; add/edit students and create classes.
+- Admin student directory: Classes & students opens with all non-deleted students across schools, including inactive students and archived school/class associations. Filter by school, class, status, name or roll number; totals are exact and the results are paginated. Management forms remain available below. Trainers can access their assigned school only.
 - Trainers: assigned school attendance, GPS check-in/check-out, class roster, daily student attendance, leave requests, issue reports.
 - Service providers: assigned-school issue review, before/after evidence, inspection and resolution.
 - Issue approval: reported → inspected → resolved → pending trainer review (legacy DB status `pending_teacher_approval`) → pending admin approval → approved. Rejection requires a reason. Admin can act as an override. State changes and history are atomic.
