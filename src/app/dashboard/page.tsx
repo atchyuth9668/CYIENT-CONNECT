@@ -12,7 +12,7 @@ export default function DashboardPage(){
   useEffect(()=>{let live=true;getDashboardStats().then(s=>{if(live)setStats(s)}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[])
   const actions=[
     {label:'Schools & staff',description:'Manage schools, geofences and trainer assignments',href:'/dashboard/schools',icon:Building2,roles:['admin']},
-    {label:'Service providers',description:'Create support logins and assign schools',href:'/dashboard/service-providers',icon:Wrench,roles:['admin']},
+    {label:'Service providers',description:'Create support logins for all schools',href:'/dashboard/service-providers',icon:Wrench,roles:['admin']},
     {label:'Trainer attendance',description:'Check in and out with location verification',href:'/dashboard/attendance',icon:ClipboardCheck,roles:['admin','trainer']},
     {label:'Classes & students',description:'Maintain real school class and student records',href:'/dashboard/roster',icon:UsersRound,roles:['admin','trainer']},
     {label:'Student attendance',description:'Record present, late and absent students',href:'/dashboard/students',icon:UsersRound,roles:['admin','trainer']},

@@ -56,6 +56,7 @@ try {
  await exec('reset role')
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_photo_path_policy.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_service_provider_management.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_service_provider_all_schools.sql',base),'utf8'))
  await user(ids.trainerUser)
  assert.equal((await putPhoto('issue-photos',photo))[0].name,photo)
  assert.equal((await q('select name from storage.objects where name=$1',[photo])).length,1)
@@ -129,7 +130,7 @@ try {
  const otherIssue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Other school','other-issue') returning id",[ids.outsider,ids.school2]))[0].id
  assert.ok(otherIssue)
  const otherCheck=(await q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,18,84,5,'other') returning id",[ids.outsider,ids.school2]))[0].id
- // Exercise new multi-school providers, login gate and role isolation.
+ // Exercise automatic all-school support, future schools, login gate and role isolation.
  await exec('begin')
  const expectDenied=async(fn,pattern)=>{await exec('savepoint denied');try{await assert.rejects(fn,pattern)}finally{await exec('rollback to savepoint denied');await exec('release savepoint denied')}}
  const supportUser='00000000-0000-0000-0000-000000000050'
@@ -139,11 +140,10 @@ try {
  await user(ids.trainerUser)
  await expectDenied(()=>q('select save_service_provider(null,$1::jsonb,$2::uuid[],$3)',[JSON.stringify(supportData),[ids.school],supportUser]),/Administrator access required/)
  await user(ids.adminUser)
- await expectDenied(()=>q('select save_service_provider(null,$1::jsonb,$2::uuid[],$3)',[JSON.stringify(supportData),['20000000-0000-0000-0000-000000000099'],supportUser]),/Select active schools only/)
- const support=(await q('select save_service_provider(null,$1::jsonb,$2::uuid[],$3) as id',[JSON.stringify(supportData),[ids.school,ids.school2,ids.school],supportUser]))[0].id
+ const support=(await q('select save_service_provider(null,$1::jsonb,$2::uuid[],$3) as id',[JSON.stringify(supportData),[],supportUser]))[0].id
  assert.equal((await q('select role from staff_profiles where id=$1',[support]))[0].role,'service_provider')
  assert.equal((await q('select school_id from staff_profiles where id=$1',[support]))[0].school_id,null)
- assert.equal((await q('select * from service_provider_assignments where service_provider_id=$1',[support])).length,2)
+ assert.equal((await q('select * from service_provider_assignments where service_provider_id=$1',[support])).length,0)
  await expectDenied(()=>q('select save_service_provider($1,$2::jsonb,$3::uuid[],null)',[support,JSON.stringify({...supportData,email:'different@example.test'}),[ids.school]]),/linked login email/)
  await user(supportUser)
  assert.equal((await q('select id from issue_reports')).length,0)
@@ -152,17 +152,47 @@ try {
  await q("update auth.users set raw_app_meta_data='{}'::jsonb where id=$1",[supportUser])
  await user(supportUser)
  assert.equal((await q('select id from issue_reports')).length,2)
- assert.equal((await q('select id from schools')).length,2)
+ assert.equal((await q('select id from schools')).length,3)
  assert.equal((await q('select id from students')).length,0)
+ assert.equal((await q('select id from classes')).length,0)
+ assert.equal((await q('select id from trainer_attendance')).length,0)
+ assert.equal((await q('select id from student_attendance')).length,0)
  await expectDenied(()=>q('select save_service_provider($1,$2::jsonb,$3::uuid[],null)',[support,JSON.stringify(supportData),[ids.school]]),/Administrator access required/)
  await expectDenied(()=>q('insert into service_provider_assignments(service_provider_id,school_id) values($1,$2)',[support,ids.school]),/row-level security/)
  assert.equal((await q('delete from service_provider_assignments where service_provider_id=$1 returning id',[support])).length,0)
  await expectDenied(()=>q('select archive_service_provider($1)',[support]),/Administrator access required/)
  await user(ids.adminUser)
+ // A legacy school-specific request cannot limit the new automatic scope.
  await q('select save_service_provider($1,$2::jsonb,$3::uuid[],null)',[support,JSON.stringify(supportData),[ids.school]])
+ assert.equal((await q('select * from service_provider_assignments where service_provider_id=$1',[support])).length,0)
+ const futureSchool=(await q("insert into schools(name,code,latitude,longitude) values('Future school','FUTURE',17.8,83.4) returning id"))[0].id
  await user(supportUser)
+ assert.equal((await q('select id from schools')).length,4)
+ assert.equal((await q('select id from schools where id=$1',[futureSchool])).length,1)
+ assert.equal((await q('select id from issue_reports')).length,2)
+ await q("select transition_issue($1,'inspected')",[otherIssue])
+ await user(ids.adminUser)
+ await q('update schools set is_active=false where id=$1',[ids.school2])
+ await user(supportUser)
+ assert.equal((await q('select id from schools where id=$1',[ids.school2])).length,0)
  assert.equal((await q('select id from issue_reports')).length,1)
- await expectDenied(()=>q("select transition_issue($1,'inspected')",[otherIssue]),/Issue not available/)
+ await expectDenied(()=>q("select transition_issue($1,'resolved')",[otherIssue]),/Issue not available/)
+ await user(ids.adminUser)
+ await q('update schools set is_active=true where id=$1',[ids.school2])
+ await q('select archive_school($1)',[futureSchool])
+ await user(supportUser)
+ assert.equal((await q('select id from schools')).length,3)
+ assert.equal((await q('select id from issue_reports')).length,2)
+ assert.equal((await q('select id from schools where id=$1',[futureSchool])).length,0)
+ await user(ids.adminUser)
+ await q('select save_service_provider($1,$2::jsonb,$3::uuid[],null)',[support,JSON.stringify({...supportData,is_active:false}),[]])
+ await user(supportUser)
+ assert.equal((await q('select id from schools')).length,0)
+ assert.equal((await q('select id from issue_reports')).length,0)
+ await user(ids.adminUser)
+ await q('select save_service_provider($1,$2::jsonb,$3::uuid[],null)',[support,JSON.stringify(supportData),[]])
+ await user(supportUser)
+ assert.equal((await q('select id from issue_reports')).length,2)
  await q("select transition_issue($1,'inspected')",[issue])
  await q("select transition_issue($1,'resolved')",[issue])
  await q("select transition_issue($1,'pending_teacher_approval')",[issue])
@@ -295,6 +325,6 @@ try {
  assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
  assert.equal((await q('select id from schools'))[0].id,pendingSchool)
  await exec('reset role')
- console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; automatic all-school provider coverage including future schools and deactivation; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}

@@ -24,7 +24,7 @@ type Issue=IssuePage['reports'][number]
 export default function IssuesPage(){
  const profile=useStaff(),isAdmin=profile.role==='admin',isTrainer=profile.role==='trainer'
  const [schools,setSchools]=useState<Awaited<ReturnType<typeof getIssueSchools>>>([])
- const [schoolId,setSchoolId]=useState(isAdmin?'':profile.school_id||'')
+ const [schoolId,setSchoolId]=useState(isTrainer?profile.school_id||'':'')
  const [status,setStatus]=useState<IssueStatus|''>('')
  const [page,setPage]=useState(0),[revision,setRevision]=useState(0)
  const [result,setResult]=useState<IssuePage|null>(null),[loading,setLoading]=useState(true),[listError,setListError]=useState(''),[schoolError,setSchoolError]=useState('')
@@ -34,10 +34,10 @@ export default function IssuesPage(){
   getIssueSchools().then(data=>{
    if(!current)return
    setSchools(data)
-   if(!isAdmin)setSchoolId(prev=>data.some(s=>s.id===prev)?prev:data.length===1?data[0].id:'')
+   if(isTrainer)setSchoolId(prev=>data.some(s=>s.id===prev)?prev:data.length===1?data[0].id:'')
   }).catch(e=>{if(current)setSchoolError(message(e))})
   return()=>{current=false}
- },[isAdmin,revision])
+ },[isTrainer,revision])
  useEffect(()=>{
   let current=true;setLoading(true);setListError('');setResult(null)
   getIssueReports(schoolId||undefined,undefined,page,status||undefined).then(data=>{
@@ -64,11 +64,11 @@ export default function IssuesPage(){
  async function photo(path:string){try{const url=await openPhoto(path);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.click()}catch(e){setNotice('Error: '+message(e))}}
  const count=result?.count??0,pages=Math.max(1,Math.ceil(count/(result?.pageSize??25)))
  return <div className="space-y-5">
-  <header className="flex flex-wrap justify-between items-center gap-3"><div><h1 className="text-2xl font-bold">Issue reports</h1><p className="text-slate-500 mt-1">{isAdmin?'View and review issues reported by trainers across all schools.':'View and track school issue reports.'}</p></div><button type="button" className={button} onClick={refresh} disabled={busy}><RefreshCw size={15}/> Refresh</button></header>
+  <header className="flex flex-wrap justify-between items-center gap-3"><div><h1 className="text-2xl font-bold">Issue reports</h1><p className="text-slate-500 mt-1">{isAdmin?'View and review issues reported by trainers across all schools.':isTrainer?'View and track school issue reports.':'Inspect and resolve issues across all active schools.'}</p></div><button type="button" className={button} onClick={refresh} disabled={busy}><RefreshCw size={15}/> Refresh</button></header>
   {(notice||schoolError)&&<p role="status" className="rounded-lg p-3 bg-slate-100">{notice||schoolError}</p>}
   <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
    <div className="grid sm:grid-cols-2 gap-3 max-w-3xl">
-    <label className="block text-sm font-medium text-slate-700">School<select className={field+' mt-1'} disabled={busy} value={schoolId} onChange={e=>{setSchoolId(e.target.value);setPage(0)}}><option value="">{isAdmin?'All schools':'All accessible schools'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
+    <label className="block text-sm font-medium text-slate-700">School<select className={field+' mt-1'} disabled={busy} value={schoolId} onChange={e=>{setSchoolId(e.target.value);setPage(0)}}><option value="">{isAdmin?'All schools':isTrainer?'All accessible schools':'All active schools'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
     <label className="block text-sm font-medium text-slate-700">Status<select className={field+' mt-1'} disabled={busy} value={status} onChange={e=>{setStatus(e.target.value as IssueStatus|'');setPage(0)}}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    </div>
    {(schoolId||status)&&<button type="button" className="text-sm font-medium text-indigo-600 hover:underline mt-3" onClick={()=>{setSchoolId('');setStatus('');setPage(0)}} disabled={busy}>Clear filters</button>}

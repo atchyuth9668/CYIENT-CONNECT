@@ -177,5 +177,5 @@ export async function getDashboardStats() {
   if(error) throw new Error(error.message)
   return profile.role==='admin' ? [{label:'Active schools',value:schools.count},{label:'Pending leave',value:leave.count},{label:'Open issues',value:issues.count},{label:'Active trainers',value:trainers.count}]
     : profile.role==='trainer'? [{label:'Assigned schools',value:schools.count},{label:'Pending leave',value:leave.count},{label:'Open issues',value:issues.count}]
-    : [{label:'Assigned schools',value:schools.count},{label:'Open issues',value:issues.count}]
+    : [{label:'Active schools',value:schools.count},{label:'Open issues',value:issues.count}]
 }

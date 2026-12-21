@@ -1,6 +1,6 @@
 'use server'
 import {getAuthenticatedStaff,trainerAccountOperation} from '@/lib/server-supabase'
-import {validateProviderInput,validProviderId,type ProviderDirectory,type ProviderInput,type ProviderRecord,type ProviderSchool} from '@/lib/service-providers'
+import {validateProviderInput,validProviderId,type ProviderDirectory,type ProviderInput,type ProviderRecord} from '@/lib/service-providers'
 
 async function admin() {
   const {supabase,profile}=await getAuthenticatedStaff()
@@ -11,33 +11,18 @@ const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Service provider o
 
 export async function getServiceProviderDirectory():Promise<ProviderDirectory> {
   const db=await admin()
-  // Paginate so large school/provider lists are not truncated by the Data API.
-  const providers:Omit<ProviderRecord,'schoolIds'>[]=[], schools:ProviderSchool[]=[], assignments:{service_provider_id:string;school_id:string}[]=[]
+  // Paginate so large provider lists are not truncated by the Data API.
+  const providers:ProviderRecord[]=[]
   for(let offset=0;;offset+=500){
-    const {data,error}=await db.from('staff_profiles').select('id,full_name,phone,email,user_id,school_id,is_active,deleted_at')
+    const {data,error}=await db.from('staff_profiles').select('id,full_name,phone,email,user_id,is_active,deleted_at')
       .eq('role','service_provider').order('id').range(offset,offset+499)
     if(error)throw new Error(error.message)
     providers.push(...(data||[]))
     if(!data||data.length<500)break
   }
-  for(let offset=0;;offset+=500){
-    const {data,error}=await db.from('schools').select('id,name,code,city,is_active,deleted_at').order('id').range(offset,offset+499)
-    if(error)throw new Error(error.message)
-    schools.push(...(data||[]))
-    if(!data||data.length<500)break
-  }
-  for(let offset=0;;offset+=500){
-    const {data,error}=await db.from('service_provider_assignments').select('service_provider_id,school_id').order('id').range(offset,offset+499)
-    if(error)throw new Error(error.message)
-    assignments.push(...(data||[]))
-    if(!data||data.length<500)break
-  }
-  const byProvider=new Map<string,Set<string>>()
-  for(const row of assignments){if(!row.service_provider_id||!row.school_id)continue;const ids=byProvider.get(row.service_provider_id)||new Set<string>();ids.add(row.school_id);byProvider.set(row.service_provider_id,ids)}
-  return {
-    schools:schools.sort((a,b)=>a.name.localeCompare(b.name)),
-    providers:providers.map(p=>({...p,schoolIds:[...new Set([...(byProvider.get(p.id)||[]),...(p.school_id?[p.school_id]:[])])]})).sort((a,b)=>a.full_name.localeCompare(b.full_name))
-  }
+  const {count,error}=await db.from('schools').select('id',{count:'exact',head:true}).eq('is_active',true).is('deleted_at',null)
+  if(error)throw new Error(error.message)
+  return {activeSchoolCount:count??0,providers:providers.sort((a,b)=>a.full_name.localeCompare(b.full_name))}
 }
 
 export async function saveServiceProvider(input:ProviderInput) {
@@ -45,11 +30,11 @@ export async function saveServiceProvider(input:ProviderInput) {
     const db=await admin()
     const provider=validateProviderInput(input)
     if(!provider.id){
-      return await trainerAccountOperation(db,{action:'create_service_provider',provider,schoolIds:provider.schoolIds})
+      return await trainerAccountOperation(db,{action:'create_service_provider',provider})
     }
     const {data,error}=await db.rpc('save_service_provider',{
       provider_id:provider.id,provider_data:{full_name:provider.full_name,phone:provider.phone,email:provider.email,is_active:provider.is_active},
-      school_ids:provider.schoolIds,login_user_id:null
+      school_ids:[],login_user_id:null
     })
     if(error)throw new Error(error.message)
     return {success:true as const,id:data as string,temporaryPassword:undefined as string|undefined}

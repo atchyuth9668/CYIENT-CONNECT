@@ -84,17 +84,10 @@ Deno.serve(async req => {
       args = { target_school: body.schoolId, outgoing_trainer: body.outgoingId, incoming_trainer: null, last_day: body.lastDay, joining_day: body.joiningDay, replacement_reason: body.reason, outgoing_left_organization: body.leftOrganization === true }
     } else if (body.action === 'create_service_provider') {
       trainer = body.provider
-      if (!trainer || !Array.isArray(body.schoolIds) || body.schoolIds.length > 1000 ||
-          !body.schoolIds.every((id: unknown) => typeof id === 'string' && uuid.test(id))) {
-        return json({error:'Select valid schools and enter service provider details.'},400)
-      }
-      const schoolIds = [...new Set<string>(body.schoolIds)]
-      if (schoolIds.length) {
-        const {data:schools,error} = await caller.from('schools').select('id').in('id',schoolIds).eq('is_active',true).is('deleted_at',null)
-        if(error || schools?.length !== schoolIds.length) return json({error:'Select active schools only.'},400)
-      }
+      if (!trainer) return json({error:'Enter service provider details.'},400)
+      // Access is role-based for every active school, including future schools.
       rpc = 'save_service_provider'
-      args = {provider_id:null,school_ids:schoolIds}
+      args = {provider_id:null,school_ids:[]}
     } else if (body.action === 'provision_staff' || body.action === 'provision_service_provider') {
       if (!uuid.test(body.profileId)) return json({ error: 'Invalid staff profile.' }, 400)
       const { data, error } = await caller.from('staff_profiles').select('id,full_name,email,phone,user_id,role,deleted_at,is_active')

@@ -7,9 +7,8 @@ import {webcrypto} from 'node:crypto'
 
 const source=fs.readFileSync(new URL('../supabase/functions/trainer-accounts/index.ts',import.meta.url),'utf8').replace(/^import .*\n/m,'')
 const code=stripTypeScriptTypes(source,{mode:'strip'})
-const school='20000000-0000-0000-0000-000000000001'
 const userId='00000000-0000-0000-0000-000000000098'
-const body={action:'create_service_provider',provider:{full_name:'Support Test',phone:'9876543210',email:'support@example.test',is_active:true},schoolIds:[school]}
+const body={action:'create_service_provider',provider:{full_name:'Support Test',phone:'9876543210',email:'support@example.test',is_active:true}}
 
 function setup({role='admin',metadata={},rpcFailure=false}={}){
  let handler
@@ -29,7 +28,7 @@ function setup({role='admin',metadata={},rpcFailure=false}={}){
     select(){return chain},eq(k,v){query.filters[k]=v;return chain},is(){return chain},
     in(k,v){query.filters[k]=v;return chain},ilike(){return chain},
     maybeSingle:async()=>({data:query.filters.user_id===userId?null:{id:'profile-id',role,user_id:authUser.id,is_active:true}}),
-    then(resolve){resolve({data:table==='schools'?[{id:school}]:[]})}
+    then(resolve){resolve({data:[]})}
    }
    return chain
   }
@@ -48,7 +47,7 @@ function setup({role='admin',metadata={},rpcFailure=false}={}){
  return {calls,invoke:async(data)=>{const response=await handler(new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer test-session'},body:JSON.stringify(data)}));return {status:response.status,data:await response.json()}}}
 }
 
-test('administrator creates a unique temporary provider login with protected first-login metadata and matching school RPC',async()=>{
+test('administrator creates a unique temporary provider login with protected first-login metadata and automatic all-school coverage',async()=>{
  const x=setup()
  const result=await x.invoke(body)
  assert.equal(result.status,200)
@@ -62,7 +61,7 @@ test('administrator creates a unique temporary provider login with protected fir
  assert.notEqual(created.password,created.app_metadata.cyient_initial_password_digest)
  const rpc=x.calls.find(c=>c.name==='save_service_provider')
  assert.equal(rpc.args.login_user_id,userId)
- assert.deepEqual(Array.from(rpc.args.school_ids),[school])
+ assert.deepEqual(Array.from(rpc.args.school_ids),[])
  assert.equal(rpc.args.provider_data.email,'support@example.test')
  const y=setup();const other=await y.invoke(body)
  assert.notEqual(other.data.temporaryPassword,result.data.temporaryPassword)
