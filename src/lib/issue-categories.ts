@@ -1,7 +1,7 @@
 // Stable stored values keep previously reported equipment/other issues readable.
 export const ISSUE_CATEGORIES = [
   { value: 'kits', label: 'Kits' },
-  { value: 'system_issues', label: 'System Issues' },
+  { value: 'system_issues', label: 'System OS' },
   { value: 'equipment', label: 'Equipment/System Damage' },
   { value: 'infrastructure', label: 'Infrastructure' },
   { value: 'safety', label: 'Safety' },

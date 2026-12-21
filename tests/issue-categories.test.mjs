@@ -4,7 +4,7 @@ import { ISSUE_CATEGORIES, isIssueCategory, issueCategoryLabel } from '../src/li
 
 test('issue categories follow the six requested choices in order', () => {
   assert.deepEqual(ISSUE_CATEGORIES.map(c => c.label), [
-    'Kits', 'System Issues', 'Equipment/System Damage', 'Infrastructure', 'Safety', 'Others',
+    'Kits', 'System OS', 'Equipment/System Damage', 'Infrastructure', 'Safety', 'Others',
   ])
   assert.equal(new Set(ISSUE_CATEGORIES.map(c => c.value)).size, 6)
   for (const c of ISSUE_CATEGORIES) {
