@@ -1,5 +1,5 @@
 'use server'
-import {getAuthenticatedStaff} from '@/lib/server-supabase'
+import {getAuthenticatedStaff,trainerAccountOperation} from '@/lib/server-supabase'
 import type {School,TrainerAssignment} from '@/types/database'
 
 const assignmentSelect='*,trainer:staff_profiles!trainer_assignments_trainer_id_fkey(id,full_name,phone,email,is_active,deleted_at,school_id)'
@@ -15,7 +15,8 @@ export async function replaceTrainer(input:{schoolId:string;outgoingId:string;in
   try{
     const supabase=await admin()
     if(!input.schoolId||!input.outgoingId||!input.lastDay||!input.joiningDay||!input.reason.trim())throw new Error('Complete the trainer, dates and replacement reason.')
-    if(!input.incomingId&&(!input.name.trim()||!input.phone.trim()))throw new Error('Enter the new trainer name and mobile number.')
+    if(!input.incomingId&&(!input.name.trim()||!input.phone.trim()||!input.email.trim()))throw new Error('Enter the new trainer name, mobile number and login email.')
+    if(!input.incomingId)return await trainerAccountOperation(supabase,{action:'replace_trainer',schoolId:input.schoolId,outgoingId:input.outgoingId,trainer:{full_name:input.name.trim(),phone:input.phone.trim(),email:input.email.trim()},lastDay:input.lastDay,joiningDay:input.joiningDay,reason:input.reason.trim(),leftOrganization:input.leftOrganization})
     const {data,error}=await supabase.rpc('replace_school_trainer',{
       target_school:input.schoolId,outgoing_trainer:input.outgoingId,incoming_trainer:input.incomingId||null,
       new_trainer:{full_name:input.name.trim(),phone:input.phone.trim(),email:input.email.trim()},

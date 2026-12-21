@@ -38,6 +38,7 @@ export interface School {
 }
 
 export interface StaffProfile {
+  must_change_password?: boolean
   id: string
   user_id?: string | null
   school_id: string | null

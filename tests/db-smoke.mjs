@@ -21,8 +21,9 @@ const ids={
 }
 const user=async(id)=>{await exec('reset role');await q("select set_config('request.jwt.claim.sub',$1,false)",[id]);await exec('set role authenticated')}
 try {
- await exec(`create role authenticated;create role anon;create schema auth;create schema storage;
- create table auth.users(id uuid primary key,email text);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ await exec(`create role authenticated;create role anon;create role service_role;create schema auth;create schema storage;create schema vault;
+ create table vault.decrypted_secrets(name text,decrypted_secret text);
+ create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}'::jsonb);create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
  create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text);
  create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;
@@ -38,6 +39,7 @@ try {
  await q("insert into schools(id,name,code,latitude,longitude) values($1,'Test A','A',17.7,83.3),($2,'Test B','B',18,84)",[ids.school,ids.school2])
  for(const [role,p,u,school] of [['admin',ids.admin,ids.adminUser,null],['trainer',ids.trainer,ids.trainerUser,ids.school],['service_provider',ids.service,ids.serviceUser,ids.school],['trainer',ids.outsider,ids.outsiderUser,ids.school2]])await q('insert into staff_profiles(id,user_id,school_id,role,full_name) values($1,$2,$3,$4,$4)',[p,u,school,role])
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_trainer_assignment_history.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_trainer_login_provisioning.sql',base),'utf8'))
  await user(ids.adminUser);assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
  assert.equal((await q('select count(*)::int as n from trainer_assignments where ended_on is null'))[0].n,2)
  const mapSchool={name:'Atomic School',code:'ATOMIC',city:'Test city',maps_url:'https://maps.google.com/?q=17.71,83.31',latitude:17.71,longitude:83.31,geofence_radius_meters:100,is_active:true}
@@ -106,6 +108,31 @@ try {
  await q('update staff_profiles set deleted_at=null,is_active=false where id=$1',[ids.trainer])
  assert.equal((await q('select is_active from staff_profiles where id=$1',[ids.trainer]))[0].is_active,false)
  await exec('reset role');assert.ok((await q('select count(*)::int as n from audit_log'))[0].n>10)
- console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit.')
+ // Check the onboarding permission gate, including stale JWT protection.
+ await exec('reset role')
+ const newUser='00000000-0000-0000-0000-000000000099',newSession='00000000-0000-0000-0000-000000000098'
+ await q("insert into auth.users(id,email,raw_app_meta_data) values($1,'pending@example.test',jsonb_build_object('cyient_must_change_password',true))",[newUser])
+ await user(ids.adminUser)
+ const pendingSchool=(await q('select create_school_with_trainer($1::jsonb,$2::jsonb) as id',[JSON.stringify({...mapSchool,code:'PENDING'}),JSON.stringify({...mapTrainer,email:'pending@example.test',user_id:newUser})]))[0].id
+ assert.equal((await q('select user_id from staff_profiles where school_id=$1',[pendingSchool]))[0].user_id,newUser)
+ await user(newUser)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,false)
+ assert.equal((await q('select id from schools')).length,0)
+ assert.equal((await q('select id from staff_profiles')).length,1)
+ await assert.rejects(()=>q('select trainer_initial_password()'),/permission denied/)
+ await exec('reset role')
+ await q("update auth.users set raw_app_meta_data=jsonb_build_object('cyient_must_change_password',false,'cyient_password_changed_at',(now()-interval '1 minute')::text) where id=$1",[newUser])
+ await q("insert into auth.sessions values($1,$2,now()-interval '2 minutes')",[newSession,newUser])
+ await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({session_id:newSession})])
+ await user(newUser)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,false)
+ assert.equal((await q('select id from schools')).length,0)
+ await exec('reset role')
+ await q("update auth.sessions set created_at=now() where id=$1",[newSession])
+ await user(newUser)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
+ assert.equal((await q('select id from schools'))[0].id,pendingSchool)
+ await exec('reset role')
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}

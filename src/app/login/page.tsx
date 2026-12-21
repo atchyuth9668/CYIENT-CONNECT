@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { signIn } from '@/lib/auth'
 import { Mail, Lock, ShieldCheck, ArrowRight } from 'lucide-react'
@@ -11,6 +11,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [changed, setChanged] = useState(false)
+  useEffect(()=>{setChanged(new URLSearchParams(window.location.search).get('password_changed')==='1')},[])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -35,6 +37,7 @@ export default function LoginPage() {
           <ShieldCheck className="w-12 h-12 text-indigo-600" />
         </div>
         <h1 className="text-center text-2xl font-bold">CYIENT AI LABS</h1><p className="text-center text-slate-500 mb-8">Sign in to your training workspace</p>
+        {changed && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">Your password has been changed. Sign in with your new password.</p>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>

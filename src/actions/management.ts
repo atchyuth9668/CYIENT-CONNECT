@@ -1,5 +1,5 @@
 'use server'
-import { getAuthenticatedStaff } from '@/lib/server-supabase'
+import { getAuthenticatedStaff, trainerAccountOperation } from '@/lib/server-supabase'
 import { resolveMapsLocation } from '@/lib/maps-location'
 const message=(e:unknown)=>e instanceof Error?e.message:String(e)
 
@@ -22,7 +22,7 @@ export async function saveSchool(input:SchoolInput) {
     const {id,trainer,...fields}=input
     if(!fields.name.trim() || !fields.code.trim() || !Number.isInteger(fields.geofence_radius_meters) || fields.geofence_radius_meters<10) throw new Error('Enter a school name, code and radius (at least 10 m).')
     const maps_url=fields.maps_url.trim()
-    if(!id && (!trainer?.full_name.trim() || !trainer.phone.trim()))throw new Error('Enter the trainer name and mobile number.')
+    if(!id && (!trainer?.full_name.trim() || !trainer.phone.trim() || !trainer.email.trim()))throw new Error('Enter the trainer name, mobile number and login email.')
     if(trainer?.phone && (!/^\+?[0-9 ()-]{7,25}$/.test(trainer.phone.trim()) || !/^\d{7,15}$/.test(trainer.phone.replace(/[^0-9]/g,''))))throw new Error('Enter a valid trainer mobile number.')
     if(trainer?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trainer.email.trim()))throw new Error('Enter a valid trainer email address.')
     // Existing schools without a Maps link can still be edited using their stored location.
@@ -44,9 +44,7 @@ export async function saveSchool(input:SchoolInput) {
       if(error)throw new Error(error.message)
       return {success:true,id:data.id}
     }
-    const {data,error}=await supabase.rpc('create_school_with_trainer',{school_data:row,trainer_data:{full_name:trainer!.full_name.trim(),phone:trainer!.phone.trim(),email:trainer!.email.trim()}})
-    if(error)throw new Error(error.message)
-    return {success:true,id:data as string}
+    return await trainerAccountOperation(supabase,{action:'create_school',school:row,trainer:{full_name:trainer!.full_name.trim(),phone:trainer!.phone.trim(),email:trainer!.email.trim()}})
   }catch(e){return {success:false,error:message(e)}}
 }
 export async function saveStaff(input:{id?:string;school_id:string;full_name:string;phone:string;email:string;role:'trainer'|'service_provider';is_active:boolean}) {
@@ -97,6 +95,13 @@ export async function restoreDeleted(kind:'school'|'staff',id:string){
       if(error||!data)throw new Error(error?.message||'Deleted staff not found.')
     }
     return {success:true}
+  }catch(e){return {success:false,error:message(e)}}
+}
+export async function createTrainerLogin(id:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin') throw new Error('Administrator access required.')
+    return await trainerAccountOperation(supabase,{action:'provision_staff',profileId:id})
   }catch(e){return {success:false,error:message(e)}}
 }
 export async function linkStaffLogin(id:string,email:string){

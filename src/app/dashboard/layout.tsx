@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { getCurrentUser, signOut } from '@/lib/auth'
 import { Sidebar } from '@/components/sidebar'
 import type { StaffProfile } from '@/types/database'
+import FirstPasswordChange from '@/components/first-password-change'
 import { ProfileContext } from '@/components/staff-context'
 
 
@@ -36,6 +37,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {error && <div className="mt-6 flex gap-3"><button className="bg-indigo-600 text-white px-4 py-2 rounded-lg" onClick={() => window.location.reload()}>Retry</button><button onClick={logout} className="px-4 py-2 border rounded-lg">Sign out</button></div>}
     </div>
   </main>
+  if(profile.must_change_password)return <FirstPasswordChange name={profile.full_name} onSignOut={logout}/>
   return <ProfileContext.Provider value={profile}>
     <div className="min-h-screen bg-slate-50 lg:flex">
       <Sidebar role={profile.role} />

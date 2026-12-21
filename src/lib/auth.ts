@@ -21,7 +21,13 @@ export async function getCurrentUser(): Promise<StaffProfile | null> {
   const response = await supabase.from('staff_profiles').select('*')
     .eq('user_id', user.id).eq('is_active', true).is('deleted_at', null).maybeSingle()
   if (response.error) throw new Error(response.error.message)
-  return response.data as StaffProfile | null
+  if (!response.data) return null
+  const mustChangePassword = user.app_metadata.cyient_must_change_password === true
+  if (!mustChangePassword) {
+    const { data: ready, error: readinessError } = await supabase.rpc('staff_session_ready')
+    if (readinessError || !ready) throw new Error('Your session is no longer valid. Sign out, then sign in with your new password.')
+  }
+  return { ...response.data, must_change_password: mustChangePassword } as StaffProfile
 }
 
 export async function getUserRole(): Promise<Role | null> {
