@@ -46,6 +46,34 @@ try {
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_unused_staff_deletion.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_school_gps_accuracy.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_categories.sql',base),'utf8'))
+ // Reproduce the original name-shadowing failure, then exercise the corrected
+ // Storage RLS policies against a simulated private object table.
+ const photoPath=(schoolId,userId,file='before.jpg')=>schoolId+'/'+userId+'/'+file
+ const photo=photoPath(ids.school,ids.trainerUser)
+ const putPhoto=(bucket,path)=>q('insert into storage.objects(bucket_id,name) values($1,$2) returning name',[bucket,path])
+ await user(ids.trainerUser)
+ await assert.rejects(()=>putPhoto('issue-photos',photo),/row-level security/)
+ await exec('reset role')
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_photo_path_policy.sql',base),'utf8'))
+ await user(ids.trainerUser)
+ assert.equal((await putPhoto('issue-photos',photo))[0].name,photo)
+ assert.equal((await q('select name from storage.objects where name=$1',[photo])).length,1)
+ await assert.rejects(()=>putPhoto('issue-photos',photoPath(ids.school2,ids.trainerUser)),/row-level security/)
+ await assert.rejects(()=>putPhoto('issue-photos',photoPath(ids.school,ids.outsiderUser)),/row-level security/)
+ await assert.rejects(()=>putPhoto('other-bucket',photo),/row-level security/)
+ await user(ids.outsiderUser)
+ assert.equal((await q('select name from storage.objects where name=$1',[photo])).length,0)
+ await assert.rejects(()=>putPhoto('issue-photos',photoPath(ids.school,ids.outsiderUser)),/row-level security/)
+ await user(ids.serviceUser)
+ assert.equal((await q('select name from storage.objects where name=$1',[photo])).length,1)
+ const afterPhoto=photoPath(ids.school,ids.serviceUser,'after.jpg')
+ assert.equal((await putPhoto('issue-photos',afterPhoto))[0].name,afterPhoto)
+ await user(ids.adminUser)
+ assert.equal((await q('select name from storage.objects where name in ($1,$2)',[photo,afterPhoto])).length,2)
+ await exec('reset role');await exec('set role anon')
+ await assert.rejects(()=>q('select name from storage.objects'),/permission denied/)
+ await exec('reset role')
+
  await user(ids.adminUser)
  assert.equal((await q("select has_table_privilege('authenticated','public.staff_profiles','DELETE') as permitted"))[0].permitted,false)
  await assert.rejects(()=>q("select purge_archived_staff($1,'admin')",[ids.admin]),/Only an archived/)
@@ -92,7 +120,7 @@ try {
  }
  await exec('rollback')
  await assert.rejects(()=>q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'invalid','Test','invalid-category')",[ids.trainer,ids.school]),/issue_reports_category_allowed/)
- const issue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Test','i') returning id",[ids.trainer,ids.school]))[0].id
+ const issue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key,before_photo_urls) values($1,$2,'equipment','Test','i',array[$3]::text[]) returning id",[ids.trainer,ids.school,photo]))[0].id
  await assert.rejects(()=>q("select transition_issue($1,'inspected')",[issue]),/Not authorized/)
  await assert.rejects(()=>q("update issue_reports set status='approved' where id=$1",[issue]),/permission denied/)
  await user(ids.outsiderUser)
