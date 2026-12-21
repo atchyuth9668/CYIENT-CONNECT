@@ -16,7 +16,7 @@ export async function getTrainerAttendanceWorkspace(): Promise<TrainerAttendance
   const day = indiaDay()
   if (!profile.school_id) return { school: null, day, record: null, history: [] }
   const { data: school, error: schoolError } = await supabase.from('schools')
-    .select('id,name,geofence_radius_meters').eq('id', profile.school_id).eq('is_active', true).is('deleted_at', null).maybeSingle()
+    .select('id,name,geofence_radius_meters,max_gps_accuracy_meters').eq('id', profile.school_id).eq('is_active', true).is('deleted_at', null).maybeSingle()
   if (schoolError) throw new Error('Unable to load your assigned school.')
   if (!school) return { school: null, day, record: null, history: [] }
   const [current, recent] = await Promise.all([
@@ -34,7 +34,7 @@ export async function checkInTrainer(schoolId: string, position: CheckInPosition
     const { supabase, profile } = await getAuthenticatedStaff()
     if (profile.role !== 'trainer' || profile.school_id !== schoolId) return { success: false, code: 'not_authorized' }
     const { data: school, error: schoolError } = await supabase.from('schools')
-      .select('id,latitude,longitude,geofence_radius_meters').eq('id', schoolId).eq('is_active', true).is('deleted_at', null).maybeSingle()
+      .select('id,latitude,longitude,geofence_radius_meters,max_gps_accuracy_meters').eq('id', schoolId).eq('is_active', true).is('deleted_at', null).maybeSingle()
     if (schoolError) return { success: false, code: 'unconfirmed' }
     if (!school) return { success: false, code: 'school_unavailable' }
     const day = indiaDay()
@@ -65,7 +65,10 @@ export async function checkInTrainer(schoolId: string, position: CheckInPosition
       // The DB independently re-checks the current geofence; never report
       // a successful check-in unless a database record was actually returned.
       if (/outside school geofence/i.test(error.message)) return { success: false, code: 'outside_region' }
-      if (/valid location near the assigned school/i.test(error.message)) return { success: false, code: 'inaccurate_location' }
+      if (/valid location near the assigned school/i.test(error.message)) {
+        const {data: latest} = await supabase.from('schools').select('max_gps_accuracy_meters').eq('id',schoolId).maybeSingle()
+        return { success: false, code: 'inaccurate_location', accuracyMeters: position!.accuracy, maxAccuracyMeters: latest?.max_gps_accuracy_meters ?? school.max_gps_accuracy_meters }
+      }
       if (/active school required/i.test(error.message)) return { success: false, code: 'school_unavailable' }
       return { success: false, code: 'unconfirmed' }
     }

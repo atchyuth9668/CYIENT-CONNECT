@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, AlertTriangle, CalendarDays, CheckCircle2, Clock, Loader2, LocateFixed, MapPin, RefreshCw, ShieldCheck } from 'lucide-react'
 import { checkInTrainer, checkOutTrainer, getTrainerAttendanceWorkspace } from '@/actions/attendance'
 import { failureNotice, locationErrorNotice, requestFreshLocation, successfulCheckInNotice, type AttendanceNotice, type CheckInPosition, type TrainerAttendanceWorkspace } from '@/lib/trainer-check-in'
+import { GPS_SEARCH_TIMEOUT_MS } from '@/lib/gps-settings'
 import type { TrainerAttendance } from '@/types/database'
 
 type Phase = 'idle' | 'locating' | 'verifying' | 'checking-out'
@@ -28,7 +29,7 @@ function Notice({ notice }: { notice: AttendanceNotice }) {
         {[['Distance from school', '≈ ' + meters(notice.metrics.distanceMeters)], ['Allowed radius', meters(notice.metrics.radiusMeters)], ['GPS accuracy', '±' + meters(notice.metrics.accuracyMeters)]].map(([label, value]) =>
           <div key={label} className="rounded-lg bg-white/70 px-3 py-2"><dt className="text-xs">{label}</dt><dd className="font-semibold tabular-nums mt-1">{value}</dd></div>)}
       </dl>}
-      {notice.accuracyMeters !== undefined && <p className="mt-2 text-sm font-medium">Reported GPS accuracy: ±{meters(notice.accuracyMeters)} · Maximum accepted: 100 m</p>}
+      {notice.accuracyMeters !== undefined && <p className="mt-2 text-sm font-medium">Reported GPS accuracy: ±{meters(notice.accuracyMeters)} {notice.maxAccuracyMeters !== undefined ? ' · Maximum accepted: ' + meters(notice.maxAccuracyMeters) : ''}</p>}
     </div></div>
   </div>
 }
@@ -41,6 +42,17 @@ export default function TrainerCheckIn() {
   const [notice, setNotice] = useState<AttendanceNotice | null>(null)
   const [revision, setRevision] = useState(0)
   const operation = useRef(false)
+  const gpsRequest = useRef<AbortController | null>(null)
+  const [bestAccuracy, setBestAccuracy] = useState<number | null>(null)
+  const [secondsLeft, setSecondsLeft] = useState(GPS_SEARCH_TIMEOUT_MS / 1000)
+
+  useEffect(() => () => gpsRequest.current?.abort(), [])
+  useEffect(() => {
+    if (phase !== 'locating') return
+    const started = Date.now()
+    const timer = window.setInterval(() => setSecondsLeft(Math.max(0, Math.ceil((GPS_SEARCH_TIMEOUT_MS - (Date.now() - started)) / 1000))), 250)
+    return () => window.clearInterval(timer)
+  }, [phase])
 
   useEffect(() => {
     let current = true
@@ -85,22 +97,30 @@ export default function TrainerCheckIn() {
   async function checkIn() {
     if (operation.current || loading || !school || hasCheckIn) return
     operation.current = true
-    setNotice(null); setPhase('locating')
+    setNotice(null); setBestAccuracy(null); setSecondsLeft(GPS_SEARCH_TIMEOUT_MS / 1000); setPhase('locating')
+    const controller = new AbortController()
+    gpsRequest.current = controller
     try {
       let position: CheckInPosition
-      try { position = await requestFreshLocation(navigator.geolocation) }
+      try {
+        position = await requestFreshLocation(navigator.geolocation, school.max_gps_accuracy_meters, {
+          signal: controller.signal,
+          onProgress: best => setBestAccuracy(best.accuracy),
+        })
+      }
       catch (e) {
         const code = typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'number' ? e.code : undefined
-        setNotice(locationErrorNotice(code))
+        if (!controller.signal.aborted) setNotice(locationErrorNotice(code))
         return
       }
+      if (controller.signal.aborted) return
       setPhase('verifying')
       const result = await checkInTrainer(school.id, position)
       if (!result.success) { setNotice(failureNotice(result)); return }
       saveRecord(result.record)
       setNotice(successfulCheckInNotice(result))
     } catch { setNotice(failureNotice({success:false,code:'unconfirmed'})) }
-    finally { operation.current = false; setPhase('idle') }
+    finally { gpsRequest.current = null; operation.current = false; setPhase('idle') }
   }
 
   async function checkOut() {
@@ -129,7 +149,7 @@ export default function TrainerCheckIn() {
       !school ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center"><MapPin size={30} className="mx-auto text-slate-400 mb-3" aria-hidden="true"/><h2 className="font-semibold text-slate-900">No active school assigned</h2><p className="text-slate-500 text-sm mt-2">Contact your administrator to assign an active school before checking in.</p></div> :
       <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-label="Today’s attendance">
         <div className="border-b border-slate-100 p-5 sm:p-6 flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3"><span className="rounded-xl p-3 bg-indigo-50 text-indigo-600"><MapPin size={22} aria-hidden="true"/></span><div><p className="text-xs font-medium text-slate-500">Assigned school</p><h2 className="mt-1 text-xl font-semibold text-slate-900">{school.name}</h2><p className="mt-1 text-sm text-slate-500">Allowed check-in radius: {meters(school.geofence_radius_meters)}</p></div></div>
+          <div className="flex items-start gap-3"><span className="rounded-xl p-3 bg-indigo-50 text-indigo-600"><MapPin size={22} aria-hidden="true"/></span><div><p className="text-xs font-medium text-slate-500">Assigned school</p><h2 className="mt-1 text-xl font-semibold text-slate-900">{school.name}</h2><p className="mt-1 text-sm text-slate-500">Allowed radius: {meters(school.geofence_radius_meters)} · GPS limit: ±{meters(school.max_gps_accuracy_meters)}</p></div></div>
           <span className={'rounded-full px-3 py-1.5 text-sm font-semibold flex gap-1.5 items-center '+statusColor}>{hasCheckIn ? <CheckCircle2 size={15}/> : <Clock size={15}/>} {status}</span>
         </div>
         <div className="p-5 sm:p-6 space-y-5">
@@ -140,12 +160,15 @@ export default function TrainerCheckIn() {
           </div>
           {notice && <Notice notice={notice}/>}
           {!hasCheckIn && <>
-            {busy ? <div role="status" className="rounded-lg bg-indigo-50 px-4 py-3 flex items-center gap-3 text-indigo-800 text-sm"><Loader2 className="animate-spin shrink-0" size={19}/><div className="font-medium">{phase === 'locating' ? 'Detecting your current GPS location…' : 'Verifying school region and recording attendance…'}</div></div> :
+            {busy ? <div role="status" className="rounded-lg bg-indigo-50 px-4 py-3 flex items-center gap-3 text-indigo-800 text-sm"><Loader2 className="animate-spin shrink-0" size={19}/><div className="flex-1"><p className="font-medium">{phase === 'locating' ? 'Finding your precise location…' : 'Verifying school region and recording attendance…'}</p>
+              {phase === 'locating' && <><p className="mt-1 text-xs">{bestAccuracy === null ? 'Waiting for a GPS fix' : 'Best GPS accuracy: ±' + meters(bestAccuracy)} · Target: ±{meters(school.max_gps_accuracy_meters)} or better · Up to {secondsLeft}s remaining</p><progress aria-label="GPS search elapsed" className="block mt-2 w-full h-1.5 accent-indigo-600" max={GPS_SEARCH_TIMEOUT_MS / 1000} value={GPS_SEARCH_TIMEOUT_MS / 1000 - secondsLeft}/></>}
+              </div></div> :
               <div className="flex items-start gap-2 text-sm text-slate-600"><ShieldCheck size={18} className="text-indigo-600 shrink-0" aria-hidden="true"/><p>Check in using your current GPS location. Allow location access when prompted and remain inside the school’s allowed radius.</p></div>}
             <button disabled={busy} type="button" onClick={checkIn} className="w-full sm:w-auto min-w-48 inline-flex justify-center items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 font-semibold disabled:opacity-60 disabled:cursor-not-allowed">
               {busy?<Loader2 size={19} className="animate-spin"/>:<LocateFixed size={20}/>}
               {phase === 'locating' ? 'Finding location…' : phase === 'verifying' ? 'Verifying…' : 'Check in'}
             </button>
+            {phase === 'locating' && <button type="button" className={button+' sm:ml-2'} onClick={()=>gpsRequest.current?.abort()}>Cancel GPS search</button>}
           </>}
           {hasCheckIn && !hasCheckOut && <button type="button" onClick={checkOut} disabled={busy} className="w-full sm:w-auto inline-flex justify-center items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 font-semibold disabled:opacity-60">{busy?<Loader2 className="animate-spin" size={18}/>:<Clock size={18}/>} {busy?'Recording check-out…':'Check out'}</button>}
           {hasCheckOut && !notice && <div role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 font-medium text-emerald-800 text-sm"><CheckCircle2 size={18}/> Today's attendance has been completed.</div>}

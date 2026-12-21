@@ -31,20 +31,75 @@ test('invalid or weak GPS is rejected rather than reporting an unreliable result
  assert.equal(evaluateCheckInPosition({...position,latitude:91},school).code,'location_required')
  assert.equal(evaluateCheckInPosition(position,{...school,geofence_radius_meters:0}).code,'school_unavailable')
 })
-test('every attempt requests a fresh high-accuracy browser location', async()=>{
- const calls=[]
- const geo={getCurrentPosition(success,error,options){calls.push(options);success({coords:position})}}
- assert.deepEqual(await requestFreshLocation(geo),position)
- assert.deepEqual(await requestFreshLocation(geo),position)
- assert.equal(calls.length,2)
- for(const options of calls) assert.deepEqual(options,{enableHighAccuracy:true,timeout:15000,maximumAge:0})
+test('school-specific GPS limit is separate from the check-in radius',()=>{
+ const weak={...position,accuracy:137}
+ const fail=evaluateCheckInPosition(weak,school)
+ assert.equal(fail.code,'inaccurate_location')
+ assert.equal(fail.maxAccuracyMeters,100)
+ assert.equal(failureNotice(fail).maxAccuracyMeters,100)
+ const configured={...school,max_gps_accuracy_meters:150}
+ assert.equal(evaluateCheckInPosition(weak,configured).success,true)
+ assert.equal(evaluateCheckInPosition({...weak,latitude:17.701},configured).code,'outside_region')
+ const rejected=evaluateCheckInPosition({...position,accuracy:151},configured)
+ assert.equal(rejected.code,'inaccurate_location')
+ assert.equal(failureNotice(rejected).maxAccuracyMeters,150)
+ assert.equal(evaluateCheckInPosition(position,{...school,max_gps_accuracy_meters:501}).code,'school_unavailable')
 })
-test('GPS failures have individual retry messages and never imply attendance was saved',async()=>{
+
+function fakeGps(readings) {
+ const calls=[],cleared=[]
+ const geo={
+  watchPosition(success,error,options){
+   calls.push(options)
+   for (const reading of readings) {
+    if(typeof reading==='number') success({coords:{...position,accuracy:reading}})
+    else if('error' in reading) error({code:reading.error})
+    else success({coords:reading})
+   }
+   return calls.length
+  },
+  clearWatch(id){cleared.push(id)}
+ }
+ return {geo,calls,cleared}
+}
+test('fresh GPS retry selects a better fix, stops when target is reached, and clears watch',async()=>{
+ const {geo,calls,cleared}=fakeGps([137,190,82,20])
+ const progress=[]
+ assert.equal((await requestFreshLocation(geo,100,{onProgress:p=>progress.push(p.accuracy)})).accuracy,82)
+ assert.deepEqual(progress,[137,82])
+ assert.deepEqual(calls,[{enableHighAccuracy:true,timeout:30000,maximumAge:0}])
+ assert.deepEqual(cleared,[1])
+ assert.equal((await requestFreshLocation(geo,150)).accuracy,137)
+ assert.equal(calls.length,2)
+ assert.deepEqual(cleared,[1,2])
+})
+test('at deadline use the best valid reading, not last reading or invalid coordinates', async()=>{
+ const {geo,cleared}=fakeGps([180,137,{...position,latitude:91,accuracy:2},160])
+ assert.equal((await requestFreshLocation(geo,100,{timeoutMs:10})).accuracy,137)
+ assert.deepEqual(cleared,[1])
+})
+test('permission denial stops even after a weak fix; transient errors allow later fixes',async()=>{
+ const denied=fakeGps([137,{error:1},20])
+ await assert.rejects(requestFreshLocation(denied.geo),e=>e.code===1)
+ assert.deepEqual(denied.cleared,[1])
+ const later=fakeGps([{error:2},75])
+ assert.equal((await requestFreshLocation(later.geo)).accuracy,75)
+})
+test('GPS timeout and unavailable messages; cancellation stops the watcher',async()=>{
  for(const [code,title] of [[1,'Location permission denied'],[2,'GPS location unavailable'],[3,'GPS location timed out']]){
-  const geo={getCurrentPosition(success,error){error({code})}}
-  await assert.rejects(requestFreshLocation(geo), e=>e.code===code)
+  const {geo,cleared}=fakeGps([{error:code}])
+  await assert.rejects(requestFreshLocation(geo,100,{timeoutMs:10}), e=>e.code===code)
+  assert.deepEqual(cleared,[1])
   assert.equal(locationErrorNotice(code).title,title)
  }
+ const none=fakeGps([])
+ await assert.rejects(requestFreshLocation(none.geo,100,{timeoutMs:10}),e=>e.code===3)
+ const pending=fakeGps([137])
+ const controller=new AbortController()
+ const result=requestFreshLocation(pending.geo,100,{signal:controller.signal})
+ controller.abort()
+ await assert.rejects(result,e=>e.code===0)
+ assert.deepEqual(pending.cleared,[1])
  await assert.rejects(requestFreshLocation(undefined),e=>e.code===0)
  assert.match(failureNotice({success:false,code:'unconfirmed'}).detail,/Refresh/)
 })

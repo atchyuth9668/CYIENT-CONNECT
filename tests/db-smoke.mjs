@@ -44,6 +44,7 @@ try {
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_reporting_trainer_only.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_empty_school_deletion.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_unused_staff_deletion.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_school_gps_accuracy.sql',base),'utf8'))
  await user(ids.adminUser)
  assert.equal((await q("select has_table_privilege('authenticated','public.staff_profiles','DELETE') as permitted"))[0].permitted,false)
  await assert.rejects(()=>q("select purge_archived_staff($1,'admin')",[ids.admin]),/Only an archived/)
@@ -54,9 +55,13 @@ try {
  await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,idempotency_key) values($1,$2,'admin-check')",[ids.admin,ids.school]),/row-level security/)
  assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
  assert.equal((await q('select count(*)::int as n from trainer_assignments where ended_on is null'))[0].n,2)
- const mapSchool={name:'Atomic School',code:'ATOMIC',city:'Test city',maps_url:'https://maps.google.com/?q=17.71,83.31',latitude:17.71,longitude:83.31,geofence_radius_meters:100,is_active:true}
+ const mapSchool={name:'Atomic School',code:'ATOMIC',city:'Test city',maps_url:'https://maps.google.com/?q=17.71,83.31',latitude:17.71,longitude:83.31,geofence_radius_meters:100,max_gps_accuracy_meters:150,is_active:true}
  const mapTrainer={full_name:'Atomic Trainer',phone:'9000000000',email:'trainer@example.test'}
  const created=(await q('select create_school_with_trainer($1::jsonb,$2::jsonb) as id',[JSON.stringify(mapSchool),JSON.stringify(mapTrainer)]))[0].id
+ assert.equal((await q('select max_gps_accuracy_meters from schools where id=$1',[created]))[0].max_gps_accuracy_meters,150)
+ assert.equal((await q('select max_gps_accuracy_meters from schools where id=$1',[ids.school]))[0].max_gps_accuracy_meters,100)
+ await assert.rejects(()=>q('update schools set max_gps_accuracy_meters=501 where id=$1',[ids.school]),/schools_max_gps_accuracy_range/)
+ await assert.rejects(()=>q('select create_school_with_trainer($1::jsonb,$2::jsonb)',[JSON.stringify({...mapSchool,code:'BAD-GPS',max_gps_accuracy_meters:501}),JSON.stringify({...mapTrainer,email:'badgps@example.test'})]),/GPS accuracy limit/)
  assert.equal((await q('select role,phone from staff_profiles where school_id=$1',[created]))[0].role,'trainer')
  await assert.rejects(()=>q('select create_school_with_trainer($1::jsonb,$2::jsonb)',[JSON.stringify({...mapSchool,code:'FAIL-TRAINER'}),JSON.stringify({...mapTrainer,phone:''})]),/Trainer name and mobile/)
  assert.equal((await q("select count(*)::int as n from schools where code='FAIL-TRAINER'"))[0].n,0)
@@ -64,7 +69,15 @@ try {
  await q("insert into students(id,school_id,class_id,full_name) values($1,$2,$3,'Student A')",[ids.student,ids.school,ids.class])
  await user(ids.trainerUser);await assert.rejects(()=>q('select create_school_with_trainer($1::jsonb,$2::jsonb)',[JSON.stringify(mapSchool),JSON.stringify(mapTrainer)]),/Administrator access required/);assert.equal((await q('select id from schools')).length,1);assert.equal((await q('select id from staff_profiles')).length,1)
  await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,0,0,5,'outside')",[ids.trainer,ids.school]),/Outside school geofence/)
- const check=(await q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,5,'valid') returning id",[ids.trainer,ids.school]))[0].id
+ await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,137,'weak')",[ids.trainer,ids.school]),/valid location near the assigned school/)
+ assert.equal((await q('update schools set max_gps_accuracy_meters=150 where id=$1 returning id',[ids.school])).length,0)
+ await user(ids.adminUser)
+ await q('update schools set max_gps_accuracy_meters=150 where id=$1',[ids.school])
+ await user(ids.trainerUser)
+ assert.equal((await q('select max_gps_accuracy_meters from schools where id=$1',[ids.school]))[0].max_gps_accuracy_meters,150)
+ await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,151,'weak2')",[ids.trainer,ids.school]),/valid location near the assigned school/)
+ await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.701,83.3,137,'outside2')",[ids.trainer,ids.school]),/Outside school geofence/)
+ const check=(await q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,137,'valid') returning id",[ids.trainer,ids.school]))[0].id
  await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,5,'duplicate')",[ids.trainer,ids.school]),/Already checked in today/)
  assert.equal((await q('update trainer_attendance set check_out_time=now() where id=$1 returning id',[check])).length,1)
  await q("insert into student_attendance(school_id,class_id,student_id,marked_by,attendance_date,status,idempotency_key) values($1,$2,$3,$4,current_date,'present','s')",[ids.school,ids.class,ids.student,ids.trainer])

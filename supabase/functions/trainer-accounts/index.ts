@@ -64,9 +64,11 @@ Deno.serve(async req => {
       const { data, error } = await caller.from('schools').select('id').eq('code', text(school.code)).maybeSingle()
       if (error) return json({ error: error.message }, 400)
       if (data) return json({ error: 'This school code is already in use.' }, 409)
+      const gpsLimit = school.max_gps_accuracy_meters ?? 100
+      if (typeof gpsLimit !== 'number' || !Number.isInteger(gpsLimit) || gpsLimit < 10 || gpsLimit > 500) return json({error: 'GPS accuracy limit must be between 10 and 500 metres.'}, 400)
       rpc = 'create_school_with_trainer'
       // Only the allowed fields reach the SQL function.
-      args = { school_data: { name: text(school.name), code: text(school.code), city: text(school.city), address: text(school.address), maps_url: text(school.maps_url), latitude: school.latitude, longitude: school.longitude, geofence_radius_meters: school.geofence_radius_meters, is_active: school.is_active === true } }
+      args = { school_data: { name: text(school.name), code: text(school.code), city: text(school.city), address: text(school.address), maps_url: text(school.maps_url), latitude: school.latitude, longitude: school.longitude, geofence_radius_meters: school.geofence_radius_meters, max_gps_accuracy_meters: gpsLimit, is_active: school.is_active === true } }
     } else if (body.action === 'replace_trainer') {
       trainer = body.trainer
       if (!trainer || !uuid.test(body.schoolId) || !uuid.test(body.outgoingId))

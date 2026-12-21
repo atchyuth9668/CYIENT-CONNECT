@@ -31,6 +31,7 @@ export interface School {
   latitude: number
   longitude: number
   geofence_radius_meters: number
+  max_gps_accuracy_meters: number
   is_active: boolean
   created_at: string
   updated_at: string

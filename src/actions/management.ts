@@ -1,5 +1,6 @@
 'use server'
 import { getAuthenticatedStaff, trainerAccountOperation } from '@/lib/server-supabase'
+import { DEFAULT_GPS_ACCURACY_METERS, isValidGpsAccuracyLimit } from '@/lib/gps-settings'
 import { resolveMapsLocation } from '@/lib/maps-location'
 const message=(e:unknown)=>e instanceof Error?e.message:String(e)
 
@@ -14,13 +15,15 @@ export async function getDirectory() {
   return {schools:(schools.data||[]).filter(s=>!s.deleted_at),staff:(staff.data||[]).filter(s=>!s.deleted_at),deletedSchools:(schools.data||[]).filter(s=>s.deleted_at),deletedStaff:(staff.data||[]).filter(s=>s.deleted_at)}
 }
 
-type SchoolInput={id?:string;name:string;code:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
+type SchoolInput={id?:string;name:string;code:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;max_gps_accuracy_meters?:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
 export async function saveSchool(input:SchoolInput) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
     if(profile.role!=='admin') throw new Error('Administrator access required.')
     const {id,trainer,...fields}=input
     if(!fields.name.trim() || !fields.code.trim() || !Number.isInteger(fields.geofence_radius_meters) || fields.geofence_radius_meters<10) throw new Error('Enter a school name, code and radius (at least 10 m).')
+    const maxAccuracy = fields.max_gps_accuracy_meters ?? DEFAULT_GPS_ACCURACY_METERS
+    if(!isValidGpsAccuracyLimit(maxAccuracy)) throw new Error('GPS accuracy limit must be a whole number between 10 and 500 metres.')
     const maps_url=fields.maps_url.trim()
     if(!id && (!trainer?.full_name.trim() || !trainer.phone.trim() || !trainer.email.trim()))throw new Error('Enter the trainer name, mobile number and login email.')
     if(trainer?.phone && (!/^\+?[0-9 ()-]{7,25}$/.test(trainer.phone.trim()) || !/^\d{7,15}$/.test(trainer.phone.replace(/[^0-9]/g,''))))throw new Error('Enter a valid trainer mobile number.')
@@ -38,7 +41,7 @@ export async function saveSchool(input:SchoolInput) {
       if(!maps_url)throw new Error('Enter a Google Maps link for the school.')
       location=await resolveMapsLocation(maps_url)
     }
-    const row={name:fields.name.trim(),code:fields.code.trim(),city:fields.city.trim()||null,address:fields.address.trim()||null,maps_url:maps_url||null,...location,geofence_radius_meters:fields.geofence_radius_meters,is_active:fields.is_active}
+    const row={name:fields.name.trim(),code:fields.code.trim(),city:fields.city.trim()||null,address:fields.address.trim()||null,maps_url:maps_url||null,...location,geofence_radius_meters:fields.geofence_radius_meters,max_gps_accuracy_meters:maxAccuracy,is_active:fields.is_active}
     if(id){
       const {data,error}=await supabase.from('schools').update(row).eq('id',id).is('deleted_at',null).select('id').single()
       if(error)throw new Error(error.message)
