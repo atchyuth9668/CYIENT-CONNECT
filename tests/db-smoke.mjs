@@ -30,15 +30,22 @@ try {
  await exec(fs.readFileSync(new URL('supabase/schema.sql',base),'utf8').replace('create extension if not exists pgcrypto;',''))
  const migration=fs.readFileSync(new URL('supabase/migrations/20261221_functionality_repair.sql',base),'utf8')
  await exec(migration);await exec(migration)
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_school_trainer_creation.sql',base),'utf8'))
  await exec('set role anon'); await assert.rejects(()=>q('select id from schools'),/permission denied/); await exec('reset role')
  assert.equal((await q("select has_table_privilege('authenticated','public.schools','TRUNCATE') as permitted"))[0].permitted,false)
  for(const [name,id] of Object.entries(ids).filter(([k])=>k.endsWith('User')))await q('insert into auth.users(id,email) values($1,$2)',[id,name+'@example.test'])
  await q("insert into schools(id,name,code,latitude,longitude) values($1,'Test A','A',17.7,83.3),($2,'Test B','B',18,84)",[ids.school,ids.school2])
  for(const [role,p,u,school] of [['admin',ids.admin,ids.adminUser,null],['trainer',ids.trainer,ids.trainerUser,ids.school],['service_provider',ids.service,ids.serviceUser,ids.school],['trainer',ids.outsider,ids.outsiderUser,ids.school2]])await q('insert into staff_profiles(id,user_id,school_id,role,full_name) values($1,$2,$3,$4,$4)',[p,u,school,role])
  await user(ids.adminUser);assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
+ const mapSchool={name:'Atomic School',code:'ATOMIC',city:'Test city',maps_url:'https://maps.google.com/?q=17.71,83.31',latitude:17.71,longitude:83.31,geofence_radius_meters:100,is_active:true}
+ const mapTrainer={full_name:'Atomic Trainer',phone:'9000000000',email:'trainer@example.test'}
+ const created=(await q('select create_school_with_trainer($1::jsonb,$2::jsonb) as id',[JSON.stringify(mapSchool),JSON.stringify(mapTrainer)]))[0].id
+ assert.equal((await q('select role,phone from staff_profiles where school_id=$1',[created]))[0].role,'trainer')
+ await assert.rejects(()=>q('select create_school_with_trainer($1::jsonb,$2::jsonb)',[JSON.stringify({...mapSchool,code:'FAIL-TRAINER'}),JSON.stringify({...mapTrainer,phone:''})]),/Trainer name and mobile/)
+ assert.equal((await q("select count(*)::int as n from schools where code='FAIL-TRAINER'"))[0].n,0)
  await q("insert into classes(id,school_id,name) values($1,$2,'Class A')",[ids.class,ids.school])
  await q("insert into students(id,school_id,class_id,full_name) values($1,$2,$3,'Student A')",[ids.student,ids.school,ids.class])
- await user(ids.trainerUser);assert.equal((await q('select id from schools')).length,1);assert.equal((await q('select id from staff_profiles')).length,1)
+ await user(ids.trainerUser);await assert.rejects(()=>q('select create_school_with_trainer($1::jsonb,$2::jsonb)',[JSON.stringify(mapSchool),JSON.stringify(mapTrainer)]),/Administrator access required/);assert.equal((await q('select id from schools')).length,1);assert.equal((await q('select id from staff_profiles')).length,1)
  await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,0,0,5,'outside')",[ids.trainer,ids.school]),/Outside school geofence/)
  const check=(await q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,5,'valid') returning id",[ids.trainer,ids.school]))[0].id
  await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,5,'duplicate')",[ids.trainer,ids.school]),/Already checked in today/)

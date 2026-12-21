@@ -1,5 +1,6 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
+import { resolveMapsLocation } from '@/lib/maps-location'
 const message=(e:unknown)=>e instanceof Error?e.message:String(e)
 
 export async function getDirectory() {
@@ -13,18 +14,39 @@ export async function getDirectory() {
   return {schools:schools.data||[],staff:staff.data||[]}
 }
 
-export async function saveSchool(input:{id?:string;name:string;code:string;city:string;address:string;maps_url:string;latitude:number;longitude:number;geofence_radius_meters:number;is_active:boolean}) {
+type SchoolInput={id?:string;name:string;code:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
+export async function saveSchool(input:SchoolInput) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
     if(profile.role!=='admin') throw new Error('Administrator access required.')
-    const {id,...fields}=input
-    if(!fields.name.trim() || !fields.code.trim() || !Number.isFinite(fields.latitude) || !Number.isFinite(fields.longitude) || Math.abs(fields.latitude)>90 || Math.abs(fields.longitude)>180 || !Number.isInteger(fields.geofence_radius_meters) || fields.geofence_radius_meters<10) throw new Error('Enter a school name, code, valid coordinates and radius (at least 10 m).')
-    if(fields.maps_url) {const url=new URL(fields.maps_url); if(url.protocol!=='https:') throw new Error('Use an HTTPS map link.')}
-    const row={name:fields.name.trim(),code:fields.code.trim(),city:fields.city.trim()||null,address:fields.address.trim()||null,maps_url:fields.maps_url||null,latitude:fields.latitude,longitude:fields.longitude,geofence_radius_meters:fields.geofence_radius_meters,is_active:fields.is_active}
-    const query=id?supabase.from('schools').update(row).eq('id',id).is('deleted_at',null):supabase.from('schools').insert(row)
-    const {data,error}=await query.select('id').single()
-    if(error) throw new Error(error.message)
-    return {success:true,id:data.id}
+    const {id,trainer,...fields}=input
+    if(!fields.name.trim() || !fields.code.trim() || !Number.isInteger(fields.geofence_radius_meters) || fields.geofence_radius_meters<10) throw new Error('Enter a school name, code and radius (at least 10 m).')
+    const maps_url=fields.maps_url.trim()
+    if(!id && (!trainer?.full_name.trim() || !trainer.phone.trim()))throw new Error('Enter the trainer name and mobile number.')
+    if(trainer?.phone && (!/^\+?[0-9 ()-]{7,25}$/.test(trainer.phone.trim()) || !/^\d{7,15}$/.test(trainer.phone.replace(/[^0-9]/g,''))))throw new Error('Enter a valid trainer mobile number.')
+    if(trainer?.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trainer.email.trim()))throw new Error('Enter a valid trainer email address.')
+    // Existing schools without a Maps link can still be edited using their stored location.
+    // For new schools or a changed Maps link, always derive the coordinates on the server.
+    let location:{latitude:number;longitude:number}
+    if(id){
+      const {data:existing,error}=await supabase.from('schools').select('maps_url,latitude,longitude').eq('id',id).is('deleted_at',null).single()
+      if(error||!existing)throw new Error('School not found.')
+      if(maps_url===(existing.maps_url||'')) location={latitude:existing.latitude,longitude:existing.longitude}
+      else if(!maps_url)throw new Error('Enter a Google Maps link for the school.')
+      else location=await resolveMapsLocation(maps_url)
+    }else{
+      if(!maps_url)throw new Error('Enter a Google Maps link for the school.')
+      location=await resolveMapsLocation(maps_url)
+    }
+    const row={name:fields.name.trim(),code:fields.code.trim(),city:fields.city.trim()||null,address:fields.address.trim()||null,maps_url:maps_url||null,...location,geofence_radius_meters:fields.geofence_radius_meters,is_active:fields.is_active}
+    if(id){
+      const {data,error}=await supabase.from('schools').update(row).eq('id',id).is('deleted_at',null).select('id').single()
+      if(error)throw new Error(error.message)
+      return {success:true,id:data.id}
+    }
+    const {data,error}=await supabase.rpc('create_school_with_trainer',{school_data:row,trainer_data:{full_name:trainer!.full_name.trim(),phone:trainer!.phone.trim(),email:trainer!.email.trim()}})
+    if(error)throw new Error(error.message)
+    return {success:true,id:data as string}
   }catch(e){return {success:false,error:message(e)}}
 }
 export async function saveStaff(input:{id?:string;school_id:string;full_name:string;phone:string;email:string;role:'trainer'|'service_provider';is_active:boolean}) {
