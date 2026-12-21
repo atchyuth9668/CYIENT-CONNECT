@@ -265,12 +265,7 @@ create policy "staff_profiles_select_all" on staff_profiles for select
       and sp.role = 'admin'
       and sp.deleted_at is null
     )
-    or (
-      staff_profiles.id = (
-        select id from staff_profiles where user_id = auth.uid() limit 1
-      )
-      and staff_profiles.deleted_at is null
-    )
+    or staff_profiles.user_id = auth.uid()
   );
 
 drop policy if exists "staff_profiles_insert_admin" on staff_profiles;
