@@ -71,6 +71,16 @@ export async function deleteSchool(id:string){
     return {success:true}
   }catch(e){return {success:false,error:message(e)}}
 }
+export async function permanentlyDeleteSchool(id:string,confirmationCode:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin')throw new Error('Administrator access required.')
+    if(typeof confirmationCode!=='string'||!confirmationCode)throw new Error('Enter the school code to confirm permanent deletion.')
+    const {error}=await supabase.rpc('purge_archived_school',{target_id:id,confirmation_code:confirmationCode})
+    if(error)throw new Error(error.message)
+    return {success:true}
+  }catch(e){return {success:false,error:message(e)}}
+}
 export async function deleteStaff(id:string){
   try{
     const {supabase,profile}=await getAuthenticatedStaff()

@@ -62,7 +62,7 @@ export default function AdminStudentDirectory({ revision }: { revision: number }
   const stats = [
     { label: 'Total students', value: options?.total, icon: Users },
     { label: 'Active students', value: options?.active, icon: GraduationCap },
-    { label: 'Schools', value: options?.schools.length, icon: Building2 },
+    { label: 'Schools', value: options?.schoolCount, icon: Building2 },
     { label: 'Classes', value: options?.classes.length, icon: GraduationCap },
   ]
 

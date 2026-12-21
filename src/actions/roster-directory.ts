@@ -28,16 +28,18 @@ export async function getAdminRosterOptions() {
     return rows
   }
 
-  const [schools, classes, total, active] = await Promise.all([
+  const [schools, classes, total, active, schoolCount] = await Promise.all([
     list('schools', schoolFields),
     list('classes', classFields),
     supabase.from('students').select('id', { count: 'exact', head: true }).is('deleted_at', null),
     supabase.from('students').select('id', { count: 'exact', head: true }).is('deleted_at', null).eq('is_active', true),
+    supabase.from('schools').select('id', { count: 'exact', head: true }).is('deleted_at', null),
   ])
-  if (total.error || active.error) throw new Error('Could not load student totals.')
+  if (total.error || active.error || schoolCount.error) throw new Error('Could not load directory totals.')
   return {
     schools: (schools as DirectorySchool[]).sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code)),
     classes: (classes as DirectoryClass[]).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+    schoolCount: schoolCount.count ?? 0,
     total: total.count ?? 0,
     active: active.count ?? 0,
   }

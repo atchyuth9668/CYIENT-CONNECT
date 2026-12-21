@@ -42,7 +42,10 @@ try {
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_trainer_login_provisioning.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_admin_trainer_attendance_read_only.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_reporting_trainer_only.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_empty_school_deletion.sql',base),'utf8'))
  await user(ids.adminUser)
+ assert.equal((await q("select has_table_privilege('authenticated','public.schools','DELETE') as permitted"))[0].permitted,false)
+ await assert.rejects(()=>q("select purge_archived_school($1,'A')",[ids.school]),/Only an archived school/)
  await assert.rejects(()=>q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Admin cannot report','admin-issue')",[ids.admin,ids.school]),/row-level security/)
  await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,idempotency_key) values($1,$2,'admin-check')",[ids.admin,ids.school]),/row-level security/)
  assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
@@ -97,6 +100,19 @@ try {
  assert.equal(existingReplacement,atomicTrainer)
  assert.equal((await q('select end_reason from trainer_assignments where trainer_id=$1 and school_id=$2',[atomicTrainer,created]))[0].end_reason,'transferred')
  assert.equal((await q('select is_active from staff_profiles where id=$1',[replacement]))[0].is_active,false)
+ // A formerly assigned but unused archived school may be permanently removed after
+ // explicit confirmation; the trainer and their new assignment must survive.
+ await q('select archive_school($1)',[created])
+ assert.equal((await q('select count(*)::int as n from schools where deleted_at is null'))[0].n,2)
+ await assert.rejects(()=>q('select purge_archived_school($1,$2)',[created,'WRONG']),/exact school code/)
+ await user(ids.outsiderUser)
+ await assert.rejects(()=>q('select purge_archived_school($1,$2)',[created,'ATOMIC']),/Administrator access required/)
+ await user(ids.adminUser)
+ await q('select purge_archived_school($1,$2)',[created,'ATOMIC'])
+ assert.equal((await q('select id from schools where id=$1',[created])).length,0)
+ assert.equal((await q('select id from trainer_assignments where school_id=$1',[created])).length,0)
+ assert.equal((await q('select school_id from staff_profiles where id=$1',[atomicTrainer]))[0].school_id,ids.school)
+ assert.equal((await q('select count(*)::int as n from trainer_assignments where trainer_id=$1 and school_id=$2 and ended_on is null',[atomicTrainer,ids.school]))[0].n,1)
  await user(ids.outsiderUser);assert.equal((await q('select id from trainer_assignments')).length,0)
  await assert.rejects(()=>q('select replace_school_trainer($1,$2,null,$3::jsonb,$4::date,$4::date,$5,false)',[ids.school,atomicTrainer,JSON.stringify(mapTrainer),today,'Unauthorized']),/Administrator access required/)
  await user(ids.adminUser)
@@ -114,6 +130,9 @@ try {
  const remaining=(await q('select school_id,deleted_at,is_active from staff_profiles where id=$1',[ids.outsider]))[0]
  assert.equal(remaining.school_id,null);assert.equal(remaining.deleted_at,null);assert.equal(remaining.is_active,true)
  await q('select archive_school($1)',[ids.school])
+ await assert.rejects(()=>q('select purge_archived_school($1,$2)',[ids.school,'A']),/saved operational records/)
+ await assert.rejects(()=>q('select purge_archived_school($1,$2)',[ids.school2,'B']),/saved operational records/)
+ assert.equal((await q('select count(*)::int as n from schools where deleted_at is null'))[0].n,0)
  assert.equal((await q('select count(*)::int as n from student_attendance where school_id=$1',[ids.school]))[0].n,1)
  assert.equal((await q('select count(*)::int as n from issue_reports where school_id=$1',[ids.school]))[0].n,1)
  await user(ids.serviceUser);assert.equal((await q('select id from schools')).length,0)
@@ -147,6 +166,6 @@ try {
  assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
  assert.equal((await q('select id from schools'))[0].id,pendingSchool)
  await exec('reset role')
- console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; initial password gate and stale-session isolation.')
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}
