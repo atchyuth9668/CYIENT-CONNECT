@@ -23,9 +23,9 @@ const user=async(id)=>{await exec('reset role');await q("select set_config('requ
 try {
  await exec(`create role authenticated;create role anon;create role service_role;create schema auth;create schema storage;create schema vault;
  create table vault.decrypted_secrets(name text,decrypted_secret text);
- create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}'::jsonb);create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}'::jsonb);create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id) on delete cascade,created_at timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text);
+ create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text);
  create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;
  alter table storage.objects enable row level security;grant usage on schema auth,storage,public to authenticated;grant select,insert,update,delete on storage.objects to authenticated;`)
  await exec(fs.readFileSync(new URL('supabase/schema.sql',base),'utf8').replace('create extension if not exists pgcrypto;',''))
@@ -43,7 +43,11 @@ try {
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_admin_trainer_attendance_read_only.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_reporting_trainer_only.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_empty_school_deletion.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_unused_staff_deletion.sql',base),'utf8'))
  await user(ids.adminUser)
+ assert.equal((await q("select has_table_privilege('authenticated','public.staff_profiles','DELETE') as permitted"))[0].permitted,false)
+ await assert.rejects(()=>q("select purge_archived_staff($1,'admin')",[ids.admin]),/Only an archived/)
+ await assert.rejects(()=>q("select purge_archived_staff($1,'trainer')",[ids.trainer]),/Only an archived/)
  assert.equal((await q("select has_table_privilege('authenticated','public.schools','DELETE') as permitted"))[0].permitted,false)
  await assert.rejects(()=>q("select purge_archived_school($1,'A')",[ids.school]),/Only an archived school/)
  await assert.rejects(()=>q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Admin cannot report','admin-issue')",[ids.admin,ids.school]),/row-level security/)
@@ -124,6 +128,35 @@ try {
  assert.equal((await q('select count(*)::int as n from trainer_attendance where trainer_id=$1',[ids.trainer]))[0].n,1)
  await user(ids.trainerUser);assert.equal((await q('select id from staff_profiles')).length,0)
  await user(ids.adminUser)
+ // Staff with attendance and assignment history cannot be permanently removed.
+ await assert.rejects(()=>q('select purge_archived_staff($1,$2)',[ids.trainer,'trainer']),/assignment or operational history/)
+ await q('select archive_staff($1)',[replacement])
+ await assert.rejects(()=>q('select purge_archived_staff($1,$2)',[replacement,'replacement@example.test']),/assignment or operational history/)
+ const unusedUser='00000000-0000-0000-0000-000000000077',unusedStaff='10000000-0000-0000-0000-000000000077',unusedSession='90000000-0000-0000-0000-000000000077'
+ await exec('reset role')
+ await q("insert into auth.users(id,email) values($1,'unused@example.test')",[unusedUser])
+ await q("insert into auth.sessions(id,user_id,created_at) values($1,$2,now())",[unusedSession,unusedUser])
+ await q("insert into staff_profiles(id,user_id,role,full_name,email) values($1,$2,'trainer','Unused Trainer','unused@example.test')",[unusedStaff,unusedUser])
+ await user(ids.adminUser)
+ await q('select archive_staff($1)',[unusedStaff])
+ await assert.rejects(()=>q('select purge_archived_staff($1,$2)',[unusedStaff,'wrong@example.test']),/exact staff email or name/)
+ await user(ids.outsiderUser)
+ await assert.rejects(()=>q('select purge_archived_staff($1,$2)',[unusedStaff,'unused@example.test']),/Administrator access required/)
+ await exec('reset role')
+ await q("insert into storage.objects(bucket_id,name,owner_id) values('issue-photos','unused/test.jpg',$1)",[unusedUser])
+ await user(ids.adminUser)
+ await assert.rejects(()=>q('select purge_archived_staff($1,$2)',[unusedStaff,'unused@example.test']),/owns stored files/)
+ await exec('reset role')
+ await q('delete from storage.objects where owner_id=$1',[unusedUser])
+ await user(ids.adminUser)
+ await q('select purge_archived_staff($1,$2)',[unusedStaff,'unused@example.test'])
+ assert.equal((await q('select id from staff_profiles where id=$1',[unusedStaff])).length,0)
+ assert.equal((await q('select id from schools where id=$1',[ids.school])).length,1)
+ await exec('reset role')
+ assert.equal((await q('select id from auth.users where id=$1',[unusedUser])).length,0)
+ assert.equal((await q('select id from auth.sessions where user_id=$1',[unusedUser])).length,0)
+ assert.equal((await q('select id from auth.users where id=$1',[ids.trainerUser])).length,1)
+ await user(ids.adminUser)
  // School deletion must preserve existing staff independently, detach them, keep history.
  await q('select archive_school($1)',[ids.school2])
  assert.equal((await q('select deleted_at is not null as archived from schools where id=$1',[ids.school2]))[0].archived,true)
@@ -166,6 +199,6 @@ try {
  assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
  assert.equal((await q('select id from schools'))[0].id,pendingSchool)
  await exec('reset role')
- console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools; initial password gate and stale-session isolation.')
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}

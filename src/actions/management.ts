@@ -90,6 +90,16 @@ export async function deleteStaff(id:string){
     return {success:true}
   }catch(e){return {success:false,error:message(e)}}
 }
+export async function permanentlyDeleteStaff(id:string,confirmationText:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin')throw new Error('Administrator access required.')
+    if(typeof confirmationText!=='string'||!confirmationText)throw new Error('Enter the staff email or name to confirm permanent deletion.')
+    const {error}=await supabase.rpc('purge_archived_staff',{target_id:id,confirmation_text:confirmationText})
+    if(error)throw new Error(error.message)
+    return {success:true}
+  }catch(e){return {success:false,error:message(e)}}
+}
 export async function restoreDeleted(kind:'school'|'staff',id:string){
   try{
     const {supabase,profile}=await getAuthenticatedStaff()
