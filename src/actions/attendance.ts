@@ -19,15 +19,14 @@ const err = (e: unknown) => e instanceof Error ? e.message : String(e)
 export async function checkInTrainer(schoolId: string, _trainerId: string, _userRole: string, latitude: number | null, longitude: number | null, accuracyMeters: number | null = null, isMockLocation = false, gpsPermissionDenied = false): Promise<CheckInResult> {
   try {
     const { supabase, profile } = await getAuthenticatedStaff()
-    const isAdmin = profile.role === 'admin'
-    if (!isAdmin && (profile.role !== 'trainer' || profile.school_id !== schoolId)) throw new Error('You cannot check in to this school.')
+    if (profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('You cannot check in to this school.')
     const { data: school, error: schoolError } = await supabase.from('schools').select('*').eq('id', schoolId).eq('is_active', true).is('deleted_at', null).single()
     if (schoolError || !school) throw new Error('Choose an active school.')
     const hasLocation = latitude !== null && longitude !== null && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
-    if (!isAdmin && (!hasLocation || gpsPermissionDenied)) throw new Error('Allow location access to check in.')
+    if (!hasLocation || gpsPermissionDenied) throw new Error('Allow location access to check in.')
     const geofence = hasLocation ? checkGeofence(latitude!, longitude!, school.latitude, school.longitude, school.geofence_radius_meters) : null
     const mockSuspected = isMockLocationSuspected(accuracyMeters, isMockLocation)
-    if (!isAdmin && (mockSuspected || !geofence?.withinGeofence)) throw new Error(mockSuspected ? 'Location accuracy is insufficient. Try again outdoors.' : 'You are outside the allowed school radius.')
+    if (mockSuspected || !geofence?.withinGeofence) throw new Error(mockSuspected ? 'Location accuracy is insufficient. Try again outdoors.' : 'You are outside the allowed school radius.')
     const day = indiaDay()
     const { data: existing, error: existingError } = await supabase.from('trainer_attendance').select('*')
       .eq('trainer_id', profile.id).eq('school_id', schoolId).gte('check_in_time', dayStart(day)).lt('check_in_time', dayEnd(day)).order('check_in_time', {ascending:false}).limit(1).maybeSingle()
@@ -48,6 +47,7 @@ export async function checkInTrainer(schoolId: string, _trainerId: string, _user
 export async function checkOutTrainer(attendanceId: string) {
   try {
     const { supabase, profile } = await getAuthenticatedStaff()
+    if (profile.role !== 'trainer') throw new Error('Only trainers may check out.')
     const { data, error } = await supabase.from('trainer_attendance').update({check_out_time: new Date().toISOString()})
       .eq('id', attendanceId).eq('trainer_id', profile.id).not('check_in_time', 'is', null).is('check_out_time', null).select().maybeSingle()
     if (error || !data) throw new Error(error?.message || 'No active check-in to check out.')

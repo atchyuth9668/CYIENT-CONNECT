@@ -40,7 +40,10 @@ try {
  for(const [role,p,u,school] of [['admin',ids.admin,ids.adminUser,null],['trainer',ids.trainer,ids.trainerUser,ids.school],['service_provider',ids.service,ids.serviceUser,ids.school],['trainer',ids.outsider,ids.outsiderUser,ids.school2]])await q('insert into staff_profiles(id,user_id,school_id,role,full_name) values($1,$2,$3,$4,$4)',[p,u,school,role])
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_trainer_assignment_history.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_trainer_login_provisioning.sql',base),'utf8'))
- await user(ids.adminUser);assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_admin_trainer_attendance_read_only.sql',base),'utf8'))
+ await user(ids.adminUser)
+ await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,idempotency_key) values($1,$2,'admin-check')",[ids.admin,ids.school]),/row-level security/)
+ assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
  assert.equal((await q('select count(*)::int as n from trainer_assignments where ended_on is null'))[0].n,2)
  const mapSchool={name:'Atomic School',code:'ATOMIC',city:'Test city',maps_url:'https://maps.google.com/?q=17.71,83.31',latitude:17.71,longitude:83.31,geofence_radius_meters:100,is_active:true}
  const mapTrainer={full_name:'Atomic Trainer',phone:'9000000000',email:'trainer@example.test'}
@@ -62,6 +65,12 @@ try {
  const issue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Test','i') returning id",[ids.trainer,ids.school]))[0].id
  await assert.rejects(()=>q("select transition_issue($1,'inspected')",[issue]),/Not authorized/)
  await assert.rejects(()=>q("update issue_reports set status='approved' where id=$1",[issue]),/permission denied/)
+ await user(ids.outsiderUser)
+ assert.equal((await q('select id from trainer_attendance')).length,0)
+ const otherCheck=(await q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,18,84,5,'other') returning id",[ids.outsider,ids.school2]))[0].id
+ await user(ids.adminUser)
+ assert.equal((await q('select id from trainer_attendance')).length,2)
+ assert.equal((await q('update trainer_attendance set check_out_time=now() where id=$1 returning id',[otherCheck])).length,0)
  await user(ids.outsiderUser);await assert.rejects(()=>q('select archive_school($1)',[ids.school]),/Administrator access required/);await assert.rejects(()=>q('select archive_staff($1)',[ids.trainer]),/Administrator access required/);assert.equal((await q('select id from students')).length,0);assert.equal((await q('select id from issue_reports')).length,0)
  await user(ids.serviceUser);await q("select transition_issue($1,'inspected')",[issue]);await q("select transition_issue($1,'resolved')",[issue]);await q("select transition_issue($1,'pending_teacher_approval')",[issue])
  await user(ids.trainerUser);await q("select transition_issue($1,'pending_admin_approval')",[issue])
