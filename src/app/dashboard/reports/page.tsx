@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { getMonthlyReportData } from '@/actions/reports'
+import { getSchools } from '@/actions/attendance'
 import {
-  FileDown, FileText, BarChart3, Calendar, Users, ShieldCheck, X, Loader2,
+  FileDown, FileText, BarChart3, Calendar, Users, ShieldCheck, Check, X, Loader2, AlertCircle,
 } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import ExcelJS from 'exceljs'
@@ -46,6 +47,7 @@ export default function ReportsPage() {
   const [schoolId, setSchoolId] = useState('')
   const [month, setMonth] = useState(1)
   const [year, setYear] = useState(2026)
+  const [schools, setSchools] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState<any>(null)
   const [message, setMessage] = useState({ text: '', type: 'info' as 'info' | 'success' | 'error' })
@@ -53,6 +55,14 @@ export default function ReportsPage() {
   useEffect(() => {
     setMonth(new Date().getMonth() + 1)
     setYear(new Date().getFullYear())
+  }, [])
+
+  useEffect(() => {
+    const load = async () => {
+      const { data: s } = await getSchools()
+      setSchools(s || [])
+    }
+    load()
   }, [])
 
   useEffect(() => {
@@ -219,7 +229,10 @@ export default function ReportsPage() {
 
       <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm mb-6">
         <h2 className="text-lg font-semibold text-gray-800 mb-4">Generate Report</h2>
-        <form className="grid grid-cols-2 gap-4">
+        <form
+          className="grid grid-cols-2 gap-4"
+          onSubmit={(e) => e.preventDefault()}
+        >
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">School</label>
             <select
@@ -229,6 +242,9 @@ export default function ReportsPage() {
               required
             >
               <option value="">Select a school</option>
+              {schools.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
             </select>
           </div>
           <div>
@@ -283,7 +299,7 @@ export default function ReportsPage() {
                 : 'bg-blue-50 border border-blue-200 text-blue-700'
           }`}
         >
-          {message.type === 'success' ? <X className="w-5 h-5" /> : message.type === 'error' ? <X className="w-5 h-5" /> : <BarChart3 className="w-5 h-5" />}
+          {message.type === 'success' ? <Check className="w-5 h-5" /> : message.type === 'error' ? <AlertCircle className="w-5 h-5" /> : <BarChart3 className="w-5 h-5" />}
           <span>{message.text}</span>
         </div>
       )}

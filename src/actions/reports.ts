@@ -28,7 +28,7 @@ export async function getMonthlyReportData(
 
   const [schoolRes, taRes, saRes, lrRes, irRes] = await Promise.all([
     supabase.from('schools').select('*').eq('id', schoolId).is('deleted_at', null).single(),
-    supabase.from('trainer_attendance').select('*').eq('school_id', schoolId).gte('created_at', startDate).lte('created_at', endDate).is('deleted_at', null),
+    supabase.from('trainer_attendance').select('*, trainer:trainer_id(full_name)').eq('school_id', schoolId).gte('created_at', startDate).lte('created_at', endDate).is('deleted_at', null),
     supabase.from('student_attendance').select('*, student:student_id(full_name, roll_number)').eq('school_id', schoolId).gte('created_at', startDate).lte('created_at', endDate).is('deleted_at', null),
     supabase.from('leave_requests').select('*, trainer:trainer_id(full_name)').eq('school_id', schoolId).gte('created_at', startDate).lte('created_at', endDate).is('deleted_at', null),
     supabase.from('issue_reports').select('*, trainer:trainer_id(full_name)').eq('school_id', schoolId).gte('created_at', startDate).lte('created_at', endDate).is('deleted_at', null),

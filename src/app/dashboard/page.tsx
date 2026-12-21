@@ -46,7 +46,7 @@ export default function DashboardPage() {
   }
 
   async function handleLogout() {
-    const { error } = await (await import('@/lib/auth')).signOut()
+    const { error } = await signOut()
     if (!error) {
       router.replace('/login')
     }

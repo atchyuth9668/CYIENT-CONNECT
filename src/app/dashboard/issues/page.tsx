@@ -95,7 +95,7 @@ export default function IssueReportsPage() {
     if (error) {
       setMessage({ text: error, type: 'error' })
     } else {
-      setMessage({ text: `Issue ${step.label.toLowerCase()}`, type: 'success' })
+      setMessage({ text: `Issue ${step.action}d successfully`, type: 'success' })
       if (profile.school_id) loadReports(profile.school_id)
     }
   }
@@ -123,6 +123,18 @@ export default function IssueReportsPage() {
       setMessage({ text: 'Issue rejected', type: 'success' })
       if (profile.school_id) loadReports(profile.school_id)
     }
+  }
+
+  const validTransitions: Record<string, string[]> = {
+    reported: ['inspected', 'rejected'],
+    inspected: ['resolved', 'rejected'],
+    resolved: ['pending_teacher_approval', 'rejected'],
+    pending_teacher_approval: ['pending_admin_approval', 'rejected'],
+    pending_admin_approval: ['approved', 'rejected'],
+  }
+
+  const canReject = (status: string) => {
+    return validTransitions[status]?.includes('rejected') ?? false
   }
 
   const statusColor = (status: string) => {
@@ -258,12 +270,14 @@ export default function IssueReportsPage() {
                               {step.label}
                             </button>
                           )}
-                          <button
-                            onClick={() => handleReject(r)}
-                            className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
-                          >
-                            Reject
-                          </button>
+                          {canReject(r.status) && (
+                            <button
+                              onClick={() => handleReject(r)}
+                              className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
+                            >
+                              Reject
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 text-gray-600">{new Date(r.created_at).toLocaleDateString()}</td>

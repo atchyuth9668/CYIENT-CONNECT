@@ -111,7 +111,7 @@ export async function checkInTrainer(
     }
   }
 
-  const { error } = await supabase.from('trainer_attendance').insert(record)
+  const { data, error } = await supabase.from('trainer_attendance').insert(record).select().single()
 
   if (error) {
     return { success: false, error: error.message }
@@ -123,6 +123,7 @@ export async function checkInTrainer(
     distanceMeters: geofence.distanceMeters,
     geofenceViolation: false,
     mockLocationSuspected: mockSuspected,
+    ...(data as any),
   }
 }
 
