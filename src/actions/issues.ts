@@ -1,12 +1,12 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
-import type { IssueReport } from '@/types/database'
+import type { IssueReport, IssueStatus } from '@/types/database'
 
 export async function submitIssueReport(_trainerId:string,schoolId:string,category:string,description:string,beforePhotoUrls:string[] = []) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
     if (!['equipment','infrastructure','safety','other'].includes(category) || !description.trim()) throw new Error('Choose a category and enter a description.')
-    if (profile.role !== 'admin' && (profile.role !== 'trainer' || profile.school_id !== schoolId)) throw new Error('Not authorized for this school.')
+    if (profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('Only the assigned trainer may report an issue for this school.')
     if (beforePhotoUrls.some(path => !path.startsWith(schoolId+'/'+profile.user_id+'/'))) throw new Error('Invalid photo path.')
     const {data,error}=await supabase.from('issue_reports').insert({trainer_id:profile.id,school_id:schoolId,category,description:description.trim(),status:'reported',current_approval_stage:'service_provider',before_photo_urls:beforePhotoUrls,after_photo_urls:[],idempotency_key:crypto.randomUUID()}).select().single()
     if(error) throw new Error(error.message)
@@ -25,12 +25,30 @@ export async function updateIssueStatus(issueId:string,status:IssueReport['statu
     return {success:true}
   } catch(e) {return {success:false,error:e instanceof Error?e.message:String(e)}}
 }
-export async function getIssueReports(schoolId?:string,trainerId?:string) {
+export async function getIssueSchools() {
+  const {supabase,profile}=await getAuthenticatedStaff()
+  const schools: {id:string;name:string;code:string;is_active:boolean;deleted_at:string|null}[]=[]
+  for(let offset=0;;offset+=500){
+    let query=supabase.from('schools').select('id,name,code,is_active,deleted_at').order('id').range(offset,offset+499)
+    if(profile.role!=='admin')query=query.eq('is_active',true).is('deleted_at',null)
+    const {data,error}=await query
+    if(error)throw new Error('Could not load issue schools: '+error.message)
+    schools.push(...(data||[]))
+    if(!data||data.length<500)return schools.sort((a,b)=>a.name.localeCompare(b.name))
+  }
+}
+export async function getIssueReports(schoolId?:string,trainerId?:string,page=0,status?:IssueStatus) {
   const {supabase}=await getAuthenticatedStaff()
-  let q=supabase.from('issue_reports').select('*,trainer:staff_profiles!issue_reports_trainer_id_fkey(full_name),school:schools(name)').is('deleted_at',null).order('created_at',{ascending:false})
+  const validId=(id:unknown)=>id===undefined||(typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+  if(!validId(schoolId)||!validId(trainerId)||!Number.isSafeInteger(page)||page<0||page>100000||
+    (status!==undefined&&!['reported','inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected'].includes(status)))throw new Error('Invalid issue filters.')
+  let q=supabase.from('issue_reports').select('*,trainer:staff_profiles!issue_reports_trainer_id_fkey(full_name),school:schools!issue_reports_school_id_fkey(name,is_active,deleted_at)',{count:'exact'}).is('deleted_at',null)
   if(schoolId) q=q.eq('school_id',schoolId)
   if(trainerId) q=q.eq('trainer_id',trainerId)
-  return q
+  if(status)q=q.eq('status',status)
+  const {data,count,error}=await q.order('created_at',{ascending:false}).order('id').range(page*25,page*25+24)
+  if(error)throw new Error('Could not load issue reports: '+error.message)
+  return {reports:(data||[]) as unknown as (IssueReport & {trainer:{full_name:string}|null;school:{name:string;is_active:boolean;deleted_at:string|null}|null})[],count:count??0,pageSize:25}
 }
 export async function getIssueApprovalHistory(issueId:string) {
   const {supabase}=await getAuthenticatedStaff()
