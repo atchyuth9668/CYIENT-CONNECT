@@ -1,5 +1,6 @@
 'use server'
 import {getAuthenticatedStaff,trainerAccountOperation} from '@/lib/server-supabase'
+import {issueCategoryLabel} from '@/lib/issue-categories'
 import type {School,TrainerAssignment} from '@/types/database'
 
 const assignmentSelect='*,trainer:staff_profiles!trainer_assignments_trainer_id_fkey(id,full_name,phone,email,is_active,deleted_at,school_id)'
@@ -102,7 +103,7 @@ export async function getSchoolRecords(schoolId:string,kind:RecordKind,trainerId
       query=supabase.from('issue_reports').select('*,trainer:staff_profiles!issue_reports_trainer_id_fkey(full_name)',{count:'exact'}).eq('school_id',schoolId).is('deleted_at',null)
       if(trainerId)query=query.eq('trainer_id',trainerId)
       columns=['Reported by','Category','Description','Status','Created (IST)']
-      map=r=>[r.trainer?.full_name||'Unknown',r.category,r.description,r.status,fmt(r.created_at)]
+      map=r=>[r.trainer?.full_name||'Unknown',issueCategoryLabel(r.category),r.description,r.status,fmt(r.created_at)]
       dateColumn='created_at';break
     default:throw new Error('Invalid record category.')
   }

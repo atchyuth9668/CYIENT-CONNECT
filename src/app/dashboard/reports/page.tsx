@@ -3,6 +3,7 @@ import {useState,useEffect,Suspense,type FormEvent} from 'react'
 import {useSearchParams} from 'next/navigation'
 import {getTrainerOptions} from '@/actions/trainer-history'
 import {assignmentStatus,assignmentDateNote} from '@/lib/trainer-history'
+import {issueCategoryLabel} from '@/lib/issue-categories'
 import {useStaff} from '@/components/staff-context'
 import {getMonthlyReportData,getReportSchools} from '@/actions/reports'
 import {jsPDF} from 'jspdf'
@@ -18,7 +19,7 @@ function sections(d:Data):Section[]{return [
  {title:'Trainer Attendance',head:['Trainer','Check in (IST)','Check out (IST)','Status'],rows:d.trainerAttendance.map(t=>[t.trainer?.full_name||'Unknown',fmt(t.check_in_time),fmt(t.check_out_time),t.status])},
  {title:'Student Attendance',head:['Student','Roll','Class','Date','Status','Marked by'],rows:d.studentAttendance.map(s=>[s.student?.full_name||'Unknown',s.student?.roll_number||'—',s.class?.name||'—',s.attendance_date,s.status,s.trainer?.full_name||'Unknown'])},
  {title:'Leave Requests',head:['Trainer','From','To','Status'],rows:d.leaveRequests.map(l=>[l.trainer?.full_name||'Unknown',l.start_date,l.end_date,l.status])},
- {title:'Issue Reports',head:['Reported by','Category','Description','Status','Created'],rows:d.issueReports.map(i=>[i.trainer?.full_name||'Unknown',i.category,i.description,i.status,fmt(i.created_at)])},
+ {title:'Issue Reports',head:['Reported by','Category','Description','Status','Created'],rows:d.issueReports.map(i=>[i.trainer?.full_name||'Unknown',issueCategoryLabel(i.category),i.description,i.status,fmt(i.created_at)])},
 ]}
 function ReportsContent(){
  const profile=useStaff();const params=useSearchParams()

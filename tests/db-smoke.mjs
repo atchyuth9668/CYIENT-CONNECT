@@ -45,6 +45,7 @@ try {
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_empty_school_deletion.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_permanent_unused_staff_deletion.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_school_gps_accuracy.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_categories.sql',base),'utf8'))
  await user(ids.adminUser)
  assert.equal((await q("select has_table_privilege('authenticated','public.staff_profiles','DELETE') as permitted"))[0].permitted,false)
  await assert.rejects(()=>q("select purge_archived_staff($1,'admin')",[ids.admin]),/Only an archived/)
@@ -84,6 +85,13 @@ try {
  assert.equal((await q("update student_attendance set status='late' where idempotency_key='s' returning id")).length,1)
  const leave=(await q("insert into leave_requests(trainer_id,school_id,start_date,end_date,reason,idempotency_key) values($1,$2,current_date,current_date,'Test','l') returning id",[ids.trainer,ids.school]))[0].id
  assert.equal((await q("update leave_requests set status='approved' where id=$1 returning id",[leave])).length,0)
+ // In an isolated transaction, verify each category is accepted and unknown values fail.
+ await exec('begin')
+ for (const category of ['kits','system_issues','equipment','infrastructure','safety','other']) {
+   assert.equal((await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,$3,'Category test',$4) returning category",[ids.trainer,ids.school,category,'category-'+category]))[0].category,category)
+ }
+ await exec('rollback')
+ await assert.rejects(()=>q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'invalid','Test','invalid-category')",[ids.trainer,ids.school]),/issue_reports_category_allowed/)
  const issue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Test','i') returning id",[ids.trainer,ids.school]))[0].id
  await assert.rejects(()=>q("select transition_issue($1,'inspected')",[issue]),/Not authorized/)
  await assert.rejects(()=>q("update issue_reports set status='approved' where id=$1",[issue]),/permission denied/)

@@ -1,11 +1,12 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
+import { isIssueCategory } from '@/lib/issue-categories'
 import type { IssueReport, IssueStatus } from '@/types/database'
 
 export async function submitIssueReport(_trainerId:string,schoolId:string,category:string,description:string,beforePhotoUrls:string[] = []) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
-    if (!['equipment','infrastructure','safety','other'].includes(category) || !description.trim()) throw new Error('Choose a category and enter a description.')
+    if (!isIssueCategory(category) || !description.trim()) throw new Error('Choose a category and enter a description.')
     if (profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('Only the assigned trainer may report an issue for this school.')
     if (beforePhotoUrls.some(path => !path.startsWith(schoolId+'/'+profile.user_id+'/'))) throw new Error('Invalid photo path.')
     const {data,error}=await supabase.from('issue_reports').insert({trainer_id:profile.id,school_id:schoolId,category,description:description.trim(),status:'reported',current_approval_stage:'service_provider',before_photo_urls:beforePhotoUrls,after_photo_urls:[],idempotency_key:crypto.randomUUID()}).select().single()
