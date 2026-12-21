@@ -1,0 +1,27 @@
+'use client'
+import {useState,useEffect,type FormEvent} from 'react'
+import {useStaff} from '@/components/staff-context'
+import {useSchools} from '@/components/use-schools'
+import {getClasses,saveClass,saveStudent} from '@/actions/management'
+import {getStudentsByClass} from '@/actions/student-attendance'
+const field='w-full rounded-lg p-2.5 border border-slate-300'
+const btn='bg-indigo-600 rounded-lg p-2.5 text-white font-medium disabled:opacity-50'
+export default function RosterPage(){
+ const profile=useStaff();const {schools,schoolId,setSchoolId,schoolError}=useSchools()
+ const [classes,setClasses]=useState<any[]>([]),[students,setStudents]=useState<any[]>([])
+ const [classId,setClassId]=useState(''),[className,setClassName]=useState(''),[grade,setGrade]=useState(''),[section,setSection]=useState('')
+ const [name,setName]=useState(''),[roll,setRoll]=useState(''),[editId,setEditId]=useState<string|undefined>(),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
+ async function loadClasses(){if(!schoolId)return;const {data,error}=await getClasses(schoolId);if(error)throw new Error(error.message);setClasses(data||[])}
+ async function loadStudents(){if(!classId)return;const {data,error}=await getStudentsByClass(classId);if(error)throw new Error(error.message);setStudents(data||[])}
+ useEffect(()=>{setClassId('');setClasses([]);setStudents([]);void loadClasses().catch(e=>setNotice('Error: '+e.message))},[schoolId])
+ useEffect(()=>{setStudents([]);setEditId(undefined);setName('');setRoll('');void loadStudents().catch(e=>setNotice('Error: '+e.message))},[classId])
+ async function addClass(e:FormEvent){e.preventDefault();setBusy(true);try{const r=await saveClass(schoolId,className,grade,section);if(!r.success)throw new Error(r.error);setClassName('');setGrade('');setSection('');setNotice('Class created.');await loadClasses()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ async function addStudent(e:FormEvent){e.preventDefault();setBusy(true);try{const r=await saveStudent({id:editId,school_id:schoolId,class_id:classId,full_name:name,roll_number:roll,is_active:true});if(!r.success)throw new Error(r.error);setName('');setRoll('');setEditId(undefined);setNotice('Student saved.');await loadStudents()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ if(profile.role==='service_provider')return <p>Roster access requires a trainer or administrator.</p>
+ return <div className="space-y-5"><h1 className="text-2xl font-bold">Classes & students</h1>{(notice||schoolError)&&<p role="status" className="bg-slate-100 p-3 rounded-lg">{notice||schoolError}</p>}
+  <label className="block max-w-lg font-medium">School<select className={field} value={schoolId} onChange={e=>setSchoolId(e.target.value)}><option value="">Select school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+  {schoolId&&<div className="grid md:grid-cols-2 gap-5"><form className="bg-white border rounded-xl p-5 space-y-3" onSubmit={addClass}><h2 className="font-semibold">Create class</h2><label className="block text-sm">Class name<input value={className} onChange={e=>setClassName(e.target.value)} className={field} required placeholder="Grade 5 - A"/></label><label className="block text-sm">Grade<input className={field} value={grade} onChange={e=>setGrade(e.target.value)}/></label><label className="block text-sm">Section<input className={field} value={section} onChange={e=>setSection(e.target.value)}/></label><button disabled={busy} className={btn}>Create class</button></form>
+  <form className="bg-white border rounded-xl p-5 space-y-3" onSubmit={addStudent}><h2 className="font-semibold">{editId?'Edit student':'Add student'}</h2><label className="block text-sm">Class<select required className={field} value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className="block text-sm">Student name<input className={field} required value={name} onChange={e=>setName(e.target.value)}/></label><label className="block text-sm">Roll number<input className={field} value={roll} onChange={e=>setRoll(e.target.value)}/></label><button disabled={busy||!classId} className={btn}>Save student</button></form></div>}
+  {classId&&<section className="bg-white border rounded-xl p-5"><h2 className="font-semibold mb-3">Students in selected class ({students.length})</h2>{students.map(s=><div className="flex justify-between border-t py-3 gap-3" key={s.id}><span>{s.roll_number||'—'} · {s.full_name}</span><button className="text-indigo-600" onClick={()=>{setEditId(s.id);setName(s.full_name);setRoll(s.roll_number||'')}}>Edit</button></div>)}{!students.length&&<p className="text-slate-500">No students added yet.</p>}</section>}
+ </div>
+}

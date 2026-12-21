@@ -1,0 +1,60 @@
+import { PGlite } from '@electric-sql/pglite'
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+const db=new PGlite()
+const base=new URL('../',import.meta.url)
+const exec=sql=>db.exec(sql)
+const q=async(sql,params=[]) => (await db.query(sql,params)).rows
+const ids={
+ adminUser:'00000000-0000-0000-0000-000000000001',
+ trainerUser:'00000000-0000-0000-0000-000000000002',
+ serviceUser:'00000000-0000-0000-0000-000000000003',
+ outsiderUser:'00000000-0000-0000-0000-000000000004',
+ admin:'10000000-0000-0000-0000-000000000001',
+ trainer:'10000000-0000-0000-0000-000000000002',
+ service:'10000000-0000-0000-0000-000000000003',
+ outsider:'10000000-0000-0000-0000-000000000004',
+ school:'20000000-0000-0000-0000-000000000001',
+ school2:'20000000-0000-0000-0000-000000000002',
+ class:'30000000-0000-0000-0000-000000000001',
+ student:'40000000-0000-0000-0000-000000000001',
+}
+const user=async(id)=>{await exec('reset role');await q("select set_config('request.jwt.claim.sub',$1,false)",[id]);await exec('set role authenticated')}
+try {
+ await exec(`create role authenticated;create role anon;create schema auth;create schema storage;
+ create table auth.users(id uuid primary key,email text);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text);
+ create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;
+ alter table storage.objects enable row level security;grant usage on schema auth,storage,public to authenticated;grant select,insert,update,delete on storage.objects to authenticated;`)
+ await exec(fs.readFileSync(new URL('supabase/schema.sql',base),'utf8').replace('create extension if not exists pgcrypto;',''))
+ const migration=fs.readFileSync(new URL('supabase/migrations/20261221_functionality_repair.sql',base),'utf8')
+ await exec(migration);await exec(migration)
+ await exec('grant select,insert,update,delete on all tables in schema public to authenticated')
+ for(const [name,id] of Object.entries(ids).filter(([k])=>k.endsWith('User')))await q('insert into auth.users(id,email) values($1,$2)',[id,name+'@example.test'])
+ await q("insert into schools(id,name,code,latitude,longitude) values($1,'Test A','A',17.7,83.3),($2,'Test B','B',18,84)",[ids.school,ids.school2])
+ for(const [role,p,u,school] of [['admin',ids.admin,ids.adminUser,null],['trainer',ids.trainer,ids.trainerUser,ids.school],['service_provider',ids.service,ids.serviceUser,ids.school],['trainer',ids.outsider,ids.outsiderUser,ids.school2]])await q('insert into staff_profiles(id,user_id,school_id,role,full_name) values($1,$2,$3,$4,$4)',[p,u,school,role])
+ await user(ids.adminUser);assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
+ await q("insert into classes(id,school_id,name) values($1,$2,'Class A')",[ids.class,ids.school])
+ await q("insert into students(id,school_id,class_id,full_name) values($1,$2,$3,'Student A')",[ids.student,ids.school,ids.class])
+ await user(ids.trainerUser);assert.equal((await q('select id from schools')).length,1);assert.equal((await q('select id from staff_profiles')).length,1)
+ await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,0,0,5,'outside')",[ids.trainer,ids.school]),/Outside school geofence/)
+ const check=(await q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,5,'valid') returning id",[ids.trainer,ids.school]))[0].id
+ await assert.rejects(()=>q("insert into trainer_attendance(trainer_id,school_id,check_in_latitude,check_in_longitude,gps_accuracy_meters,idempotency_key) values($1,$2,17.7,83.3,5,'duplicate')",[ids.trainer,ids.school]),/Already checked in today/)
+ assert.equal((await q('update trainer_attendance set check_out_time=now() where id=$1 returning id',[check])).length,1)
+ await q("insert into student_attendance(school_id,class_id,student_id,marked_by,attendance_date,status,idempotency_key) values($1,$2,$3,$4,current_date,'present','s')",[ids.school,ids.class,ids.student,ids.trainer])
+ assert.equal((await q("update student_attendance set status='late' where idempotency_key='s' returning id")).length,1)
+ const leave=(await q("insert into leave_requests(trainer_id,school_id,start_date,end_date,reason,idempotency_key) values($1,$2,current_date,current_date,'Test','l') returning id",[ids.trainer,ids.school]))[0].id
+ assert.equal((await q("update leave_requests set status='approved' where id=$1 returning id",[leave])).length,0)
+ const issue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Test','i') returning id",[ids.trainer,ids.school]))[0].id
+ await assert.rejects(()=>q("select transition_issue($1,'inspected')",[issue]),/Not authorized/)
+ await user(ids.outsiderUser);assert.equal((await q('select id from students')).length,0);assert.equal((await q('select id from issue_reports')).length,0)
+ await user(ids.serviceUser);await q("select transition_issue($1,'inspected')",[issue]);await q("select transition_issue($1,'resolved')",[issue]);await q("select transition_issue($1,'pending_teacher_approval')",[issue])
+ await user(ids.trainerUser);await q("select transition_issue($1,'pending_admin_approval')",[issue])
+ await user(ids.adminUser);await q("select transition_issue($1,'approved')",[issue]);assert.equal((await q('select status from issue_reports where id=$1',[issue]))[0].status,'approved')
+ assert.equal((await q('select id from issue_approval_history where issue_report_id=$1',[issue])).length,5)
+ assert.equal((await q("update leave_requests set status='approved',approved_by=$1 where id=$2 returning id",[ids.admin,leave])).length,1)
+ await exec('reset role');assert.ok((await q('select count(*)::int as n from audit_log'))[0].n>10)
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions and audit.')
+} catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
+finally{await db.close()}

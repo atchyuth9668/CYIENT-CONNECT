@@ -1,124 +1,27 @@
 'use client'
-
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { getCurrentUser, getUserRole, signOut } from '@/lib/auth'
-import { getSchools } from '@/actions/attendance'
-import { getLeaveRequests } from '@/actions/leave'
-import { getIssueReports } from '@/actions/issues'
-import { BarChart3, ClipboardCheck, UsersRound, Calendar, ShieldAlert, Users, LogOut } from 'lucide-react'
-
-export default function DashboardPage() {
-  const router = useRouter()
-  const [profile, setProfile] = useState<any>(null)
-  const [role, setRole] = useState<string | null>(null)
-  const [stats, setStats] = useState<any[]>([])
-
-  useEffect(() => {
-    loadData()
-  }, [])
-
-  async function loadData() {
-    const p = await getCurrentUser()
-    setProfile(p)
-    if (p) {
-      const r = await getUserRole()
-      setRole(r)
-      if (r === 'admin') {
-        const { data: schools } = await getSchools()
-        setStats([
-          { title: 'Schools', value: String(schools?.length || 0), icon: Users, color: 'bg-indigo-100 text-indigo-600' },
-          { title: 'Pending Leave', value: '0', icon: Calendar, color: 'bg-orange-100 text-orange-600' },
-          { title: 'Open Issues', value: '0', icon: ShieldAlert, color: 'bg-red-100 text-red-600' },
-          { title: 'Active Trainers', value: '0', icon: ClipboardCheck, color: 'bg-green-100 text-green-600' },
-        ])
-      } else if (p.school_id) {
-        const { data: leaveReqs } = await getLeaveRequests(p.school_id)
-        const { data: issueReqs } = await getIssueReports(p.school_id)
-        setStats([
-          { title: 'Pending Leave', value: String((leaveReqs || []).filter((r: any) => r.status === 'pending').length), icon: Calendar, color: 'bg-orange-100 text-orange-600' },
-          { title: 'Open Issues', value: String((issueReqs || []).filter((r: any) => r.status !== 'approved').length), icon: ShieldAlert, color: 'bg-red-100 text-red-600' },
-          { title: 'Total Records', value: '0', icon: Users, color: 'bg-indigo-100 text-indigo-600' },
-          { title: 'My Actions', value: 'Ready', icon: UsersRound, color: 'bg-green-100 text-green-600' },
-        ])
-      }
-    }
-  }
-
-  async function handleLogout() {
-    const { error } = await signOut()
-    if (!error) {
-      router.replace('/login')
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">
-            {profile ? `${profile.full_name}'s Dashboard` : 'Dashboard'}
-          </h1>
-          <p className="text-gray-600">
-            {role ? `${role.charAt(0).toUpperCase() + role.slice(1)}'s workspace` : 'Loading...'}
-          </p>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-        >
-          <LogOut className="w-4 h-4" />
-          Logout
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((card) => (
-          <div key={card.title} className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div className={`w-10 h-10 rounded-lg ${card.color} flex items-center justify-center`}>
-                <card.icon className="w-5 h-5" />
-              </div>
-            </div>
-            <p className="text-2xl font-bold text-gray-800">{card.value}</p>
-            <p className="text-sm text-gray-500">{card.title}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <button
-            onClick={() => router.push('/dashboard/attendance')}
-            className="flex items-center gap-3 px-4 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 transition-colors"
-          >
-            <ClipboardCheck className="w-5 h-5" />
-            Trainer Check-in
-          </button>
-          <button
-            onClick={() => router.push('/dashboard/students')}
-            className="flex items-center gap-3 px-4 py-3 bg-white text-gray-700 border border-gray-200 rounded-lg font-medium hover:bg-gray-50 transition-colors"
-          >
-            <UsersRound className="w-5 h-5" />
-            Student Attendance
-          </button>
-          <button
-            onClick={() => router.push('/dashboard/issues')}
-            className="flex items-center gap-3 px-4 py-3 bg-white text-gray-700 border border-gray-200 rounded-lg font-medium hover:bg-gray-50 transition-colors"
-          >
-            <ShieldAlert className="w-5 h-5" />
-            Report Issue
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">Reports</h2>
-        <p className="text-sm text-gray-600">
-          Monthly PDF/Excel reports are available at the Reports page.
-        </p>
-      </div>
-    </div>
-  )
+import { useState,useEffect } from 'react'
+import Link from 'next/link'
+import { useStaff } from '@/components/staff-context'
+import { getDashboardStats } from '@/actions/management'
+import { Building2,ClipboardCheck,UsersRound,Calendar,ShieldAlert,BarChart3,ArrowRight } from 'lucide-react'
+export default function DashboardPage(){
+  const profile=useStaff()
+  const [stats,setStats]=useState<{label:string;value:number|null}[]>([])
+  const [error,setError]=useState('')
+  const [loading,setLoading]=useState(true)
+  useEffect(()=>{let live=true;getDashboardStats().then(s=>{if(live)setStats(s)}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[])
+  const actions=[
+    {label:'Schools & staff',description:'Manage schools, geofences and trainer assignments',href:'/dashboard/schools',icon:Building2,roles:['admin']},
+    {label:'Trainer attendance',description:'Check in and out with location verification',href:'/dashboard/attendance',icon:ClipboardCheck,roles:['admin','trainer']},
+    {label:'Classes & students',description:'Maintain real school class and student records',href:'/dashboard/roster',icon:UsersRound,roles:['admin','trainer']},
+    {label:'Student attendance',description:'Record present, late and absent students',href:'/dashboard/students',icon:UsersRound,roles:['admin','trainer']},
+    {label:'Leave requests',description:'Submit or review leave requests',href:'/dashboard/leave',icon:Calendar,roles:['admin','trainer']},
+    {label:'Issue reports',description:'Report, resolve and approve school issues',href:'/dashboard/issues',icon:ShieldAlert,roles:['admin','trainer','service_provider']},
+    {label:'Monthly reports',description:'Generate PDF and Excel files by school',href:'/dashboard/reports',icon:BarChart3,roles:['admin']},
+  ]
+  return <div className="space-y-8">
+    <section className="rounded-2xl bg-indigo-950 text-white p-6 sm:p-8"><p className="text-indigo-200 text-sm">Training management</p><h1 className="text-3xl font-bold mt-2">Welcome, {profile.full_name}</h1><p className="text-indigo-200 mt-2">Your {profile.role.replace('_',' ')} workspace</p></section>
+    {error?<p role="alert" className="bg-red-50 text-red-700 p-4 rounded-xl">{error}</p>:loading?<p role="status">Loading dashboard totals…</p>:<div className="grid grid-cols-2 xl:grid-cols-4 gap-4">{stats.map((s)=><div key={s.label} className="rounded-xl border bg-white p-5 border-slate-200"><p className="text-sm text-slate-600">{s.label}</p><p className="text-3xl mt-3 font-bold">{s.value??'—'}</p></div>)}</div>}
+    <section><h2 className="font-bold text-xl mb-4">Quick actions</h2><div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">{actions.filter(a=>a.roles.includes(profile.role)).map(a=><Link key={a.href} href={a.href} className="rounded-xl bg-white border border-slate-200 p-5 flex gap-4 items-start hover:border-indigo-400 hover:shadow-sm"><div className="rounded-lg p-3 bg-indigo-50 text-indigo-600"><a.icon className="w-5 h-5"/></div><div className="flex-1"><h3 className="font-semibold">{a.label}</h3><p className="text-sm mt-1 text-slate-500">{a.description}</p></div><ArrowRight className="w-4 h-4 mt-1 text-slate-400"/></Link>)}</div></section>
+  </div>
 }

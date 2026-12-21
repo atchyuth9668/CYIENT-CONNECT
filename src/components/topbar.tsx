@@ -1,3 +1,5 @@
+'use client'
+
 import { usePathname } from 'next/navigation'
 import { Sun, Menu, Bell, User } from 'lucide-react'
 

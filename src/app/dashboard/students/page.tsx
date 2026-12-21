@@ -1,167 +1,22 @@
 'use client'
-
-import { useState, useEffect } from 'react'
-import { getStudentsByClass, markStudentAttendance, getStudentAttendance } from '@/actions/student-attendance'
-import { getCurrentUser } from '@/lib/auth'
-import { UsersRound, Clock, Check, Loader2, Search } from 'lucide-react'
-
-export default function StudentAttendancePage() {
-  const [profile, setProfile] = useState<any>(null)
-  const [classes, setClasses] = useState<any[]>([])
-  const [students, setStudents] = useState<any[]>([])
-  const [attendance, setAttendance] = useState<any[]>([])
-  const [selectedClass, setSelectedClass] = useState<string>('')
-  const [date, setDate] = useState<string>('')
-
-  useEffect(() => {
-    setDate(new Date().toISOString().split('T')[0])
-  }, [])
-  const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState({ text: '', type: 'info' as 'info' | 'success' | 'error' })
-
-  useEffect(() => {
-    loadProfile()
-  }, [])
-
-  async function loadProfile() {
-    const p = await getCurrentUser()
-    setProfile(p)
-  }
-
-  async function loadStudents() {
-    if (!selectedClass) return
-    setLoading(true)
-    const { data } = await getStudentsByClass(selectedClass)
-    setStudents(data || [])
-    setLoading(false)
-  }
-
-  async function loadAttendance() {
-    if (!selectedClass) return
-    const { data } = await getStudentAttendance(profile?.school_id, selectedClass, date)
-    setAttendance(data || [])
-  }
-
-  useEffect(() => {
-    loadStudents()
-    loadAttendance()
-  }, [selectedClass, date])
-
-  async function handleMarkAttendance(studentId: string, status: string) {
-    if (!profile?.school_id || !selectedClass) return
-    setLoading(true)
-    const { data, error } = await markStudentAttendance(
-      profile.school_id,
-      selectedClass,
-      studentId,
-      date,
-      status as any,
-      profile.id
-    )
-    setLoading(false)
-    if (error) {
-      setMessage({ text: error, type: 'error' })
-    } else {
-      setMessage({ text: 'Attendance marked', type: 'success' })
-      loadAttendance()
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Student Attendance</h1>
-        <p className="text-gray-600">Mark attendance per class and session</p>
-      </div>
-
-      {message.text && (
-        <div
-          className={`p-4 rounded-lg flex items-center gap-3 ${
-            message.type === 'success'
-              ? 'bg-green-50 border border-green-200 text-green-700'
-              : 'bg-red-50 border border-red-200 text-red-700'
-          }`}
-        >
-          {message.type === 'success' ? <Check className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-          <span>{message.text}</span>
-        </div>
-      )}
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-        <div className="flex gap-4 mb-6">
-          <div className="flex-1">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Class</label>
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-            >
-              <option value="">Select a class</option>
-              <option value="grade-1-a">Grade 1 - A</option>
-              <option value="grade-1-b">Grade 1 - B</option>
-              <option value="grade-2-a">Grade 2 - A</option>
-              <option value="grade-2-b">Grade 2 - B</option>
-            </select>
-          </div>
-          <div className="flex-1">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-            />
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="flex justify-center py-4">
-            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-          </div>
-        ) : students.length === 0 ? (
-          <p className="text-gray-500 text-center py-8">No students found for this class.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-gray-200">
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Student</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Roll Number</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {students.map((student) => {
-                  const existing = attendance.find((a) => a.student_id === student.id)
-                  return (
-                    <tr key={student.id} className="border-b border-gray-100 hover:bg-gray-50">
-                      <td className="py-3 text-gray-800">{student.full_name}</td>
-                      <td className="py-3 text-gray-600">{student.roll_number || '-'}</td>
-                      <td className="py-3">
-                        <div className="flex gap-2">
-                          {['present', 'late', 'absent'].map((status) => (
-                            <button
-                              key={status}
-                              onClick={() => handleMarkAttendance(student.id, status)}
-                              className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
-                                existing?.status === status
-                                  ? 'bg-indigo-100 text-indigo-700'
-                                  : 'bg-white border border-gray-300 text-gray-600 hover:bg-gray-50'
-                              }`}
-                            >
-                              {status}
-                            </button>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  )
+import {useEffect,useState} from 'react'
+import Link from 'next/link'
+import {useStaff} from '@/components/staff-context'
+import {useSchools} from '@/components/use-schools'
+import {getClasses} from '@/actions/management'
+import {getStudentAttendance,getStudentsByClass,markStudentAttendance} from '@/actions/student-attendance'
+const field='border border-slate-300 rounded-lg p-2.5 w-full'
+export default function StudentAttendancePage(){
+ const profile=useStaff();const {schools,schoolId,setSchoolId,schoolError}=useSchools()
+ const [classes,setClasses]=useState<any[]>([]),[rows,setRows]=useState<any[]>([]),[attendance,setAttendance]=useState<any[]>([])
+ const [classId,setClassId]=useState(''),[date,setDate]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
+ useEffect(()=>setDate(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})),[])
+ useEffect(()=>{let live=true;setClasses([]);setClassId('');setRows([]);setAttendance([]);if(schoolId)getClasses(schoolId).then(r=>{if(!live)return;if(r.error)throw new Error(r.error.message);setClasses(r.data||[])}).catch(e=>{if(live)setNotice('Error: '+e.message)});return()=>{live=false}},[schoolId])
+ useEffect(()=>{let live=true;setRows([]);setAttendance([]);if(schoolId&&classId&&date){setBusy(true);Promise.all([getStudentsByClass(classId),getStudentAttendance(schoolId,classId,date)]).then(([a,b])=>{if(!live)return;if(a.error||b.error)throw new Error(a.error?.message||b.error?.message);setRows(a.data||[]);setAttendance(b.data||[])}).catch(e=>{if(live)setNotice('Error: '+e.message)}).finally(()=>{if(live)setBusy(false)})}else setBusy(false);return()=>{live=false}},[schoolId,classId,date])
+ async function mark(id:string,status:'present'|'late'|'absent'){setBusy(true);setNotice('');try{const r=await markStudentAttendance(schoolId,classId,id,date,status,profile.id);if(!r.success||!r.data)throw new Error(r.error);setAttendance(prev=>[...prev.filter(x=>x.student_id!==id),r.data]);setNotice('Attendance saved.')}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ if(profile.role==='service_provider')return <p>Attendance access requires a trainer or administrator.</p>
+ return <div className="space-y-5"><div><h1 className="text-2xl font-bold">Student attendance</h1><p className="text-slate-500">Mark daily attendance for the selected class.</p></div>{(notice||schoolError)&&<p role="status" className="rounded-lg p-3 bg-slate-100">{notice||schoolError}</p>}
+ <section className="bg-white border rounded-xl p-5"><div className="grid sm:grid-cols-3 gap-4 mb-5"><label>School<select className={field} disabled={busy} value={schoolId} onChange={e=>setSchoolId(e.target.value)}><option value="">Select school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Class<select className={field} disabled={busy||!schoolId} value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Date<input type="date" className={field} disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label></div>
+ {busy?<p role="status">Loading / saving…</p>:!classId?<p className="text-slate-500">Choose a school and class. <Link href="/dashboard/roster" className="text-indigo-600">Manage roster</Link></p>:rows.length===0?<p className="text-slate-500">No active students in this class. <Link className="text-indigo-600" href="/dashboard/roster">Add students</Link></p>:null}
+ <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th className="p-3">Roll no.</th><th className="p-3">Student</th><th className="p-3">Attendance</th></tr></thead><tbody>{rows.map(s=><tr key={s.id} className="border-t"><td className="p-3">{s.roll_number||'—'}</td><td className="p-3 font-medium">{s.full_name}</td><td className="p-3"><div className="flex gap-2">{(['present','late','absent'] as const).map(status=><button type="button" disabled={busy} aria-pressed={attendance.some(a=>a.student_id===s.id&&a.status===status)} key={status} onClick={()=>mark(s.id,status)} className={'capitalize border rounded-lg py-1.5 px-3 disabled:opacity-60 '+(attendance.some(a=>a.student_id===s.id&&a.status===status)?'bg-indigo-600 border-indigo-600 text-white':'bg-white')}>{status}</button>)}</div></td></tr>)}</tbody></table></div></section></div>
 }

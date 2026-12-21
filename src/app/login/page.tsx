@@ -16,29 +16,31 @@ export default function LoginPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    const { error: err } = await signIn(email, password)
-    if (err) {
-      setError(err.message)
-    } else {
+    try {
+      const { error: err } = await signIn(email.trim(), password)
+      if (err) throw err
       router.replace('/dashboard')
       router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed. Please retry.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
-    <div className="min-h-screen flex items-center center bg-gray-50">
-      <div className="w-full max-w-md mx-auto p-4">
+    <div className="min-h-screen flex items-center justify-center bg-slate-100">
+      <div className="w-full max-w-md mx-auto p-8 bg-white border border-slate-200 rounded-2xl shadow-lg">
         <div className="flex justify-center mb-8">
           <ShieldCheck className="w-12 h-12 text-indigo-600" />
         </div>
-        <h2 className="text-center text-2xl font-bold mb-8">Sign in</h2>
+        <h1 className="text-center text-2xl font-bold">CYIENT AI LABS</h1><p className="text-center text-slate-500 mb-8">Sign in to your training workspace</p>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Email</label>
-            <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+          <div className="relative">
+            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-9" />
             <input
-              type="email"
+              id="email" autoComplete="username" type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -47,10 +49,10 @@ export default function LoginPage() {
             />
           </div>
           <div className="relative">
-            <label className="block text-sm font-medium text-gray-700">Password</label>
-            <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-9" />
             <input
-              type="password"
+              id="password" autoComplete="current-password" type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
