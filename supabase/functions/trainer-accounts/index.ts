@@ -6,6 +6,9 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const cleanEmail = (v: unknown) => typeof v === 'string' ? v.trim().toLowerCase() : ''
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
+const hex = (data: Uint8Array) => Array.from(data,b=>b.toString(16).padStart(2,'0')).join('')
+const temporaryPassword = () => 'Aa1!' + hex(crypto.getRandomValues(new Uint8Array(18)))
+const passwordDigest = async (password: string) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password))))
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 Deno.serve(async req => {
@@ -34,13 +37,16 @@ Deno.serve(async req => {
       if (actor.role === 'admin' || user.app_metadata.cyient_must_change_password !== true)
         return json({ error: 'A first-login password change is not required. Sign in again.' }, 400)
       const password = typeof body.password === 'string' ? body.password : ''
-      if (password.length < 10 || new TextEncoder().encode(password).length > 72 || !password.trim() ||
-          password.trim().toLowerCase() === (await defaultPassword()).trim().toLowerCase())
+      const initialDigest = user.app_metadata.cyient_initial_password_digest
+      const reusesTemporary = typeof initialDigest === 'string'
+        ? await passwordDigest(password) === initialDigest
+        : password.trim().toLowerCase() === (await defaultPassword()).trim().toLowerCase()
+      if (password.length < 10 || new TextEncoder().encode(password).length > 72 || !password.trim() || reusesTemporary)
         return json({ error: 'Choose a different password of at least 10 characters (maximum 72 bytes).' }, 400)
       // Password and protected metadata change together via the official Auth API.
       // The database rejects every session created before this timestamp.
       const { error } = await admin.auth.admin.updateUserById(user.id, {
-        password, app_metadata: { cyient_must_change_password: false, cyient_password_changed_at: new Date().toISOString() }
+        password, app_metadata: { cyient_must_change_password: false, cyient_initial_password_digest: null, cyient_password_changed_at: new Date().toISOString() }
       })
       if (error) return json({ error: error.message }, 400)
       // Revoke refresh sessions; the database cutoff also blocks old access tokens.
@@ -56,6 +62,7 @@ Deno.serve(async req => {
     let trainer: Record<string, unknown>, args: Record<string, unknown> = {}
     let rpc: string | null = null
     let target: string | null = null
+    const isProvider = body.action === 'create_service_provider' || body.action === 'provision_service_provider'
     if (body.action === 'create_school') {
       const school = body.school
       trainer = body.trainer
@@ -75,26 +82,41 @@ Deno.serve(async req => {
         return json({ error: 'Select the school and outgoing trainer.' }, 400)
       rpc = 'replace_school_trainer'
       args = { target_school: body.schoolId, outgoing_trainer: body.outgoingId, incoming_trainer: null, last_day: body.lastDay, joining_day: body.joiningDay, replacement_reason: body.reason, outgoing_left_organization: body.leftOrganization === true }
-    } else if (body.action === 'provision_staff') {
+    } else if (body.action === 'create_service_provider') {
+      trainer = body.provider
+      if (!trainer || !Array.isArray(body.schoolIds) || body.schoolIds.length > 1000 ||
+          !body.schoolIds.every((id: unknown) => typeof id === 'string' && uuid.test(id))) {
+        return json({error:'Select valid schools and enter service provider details.'},400)
+      }
+      const schoolIds = [...new Set<string>(body.schoolIds)]
+      if (schoolIds.length) {
+        const {data:schools,error} = await caller.from('schools').select('id').in('id',schoolIds).eq('is_active',true).is('deleted_at',null)
+        if(error || schools?.length !== schoolIds.length) return json({error:'Select active schools only.'},400)
+      }
+      rpc = 'save_service_provider'
+      args = {provider_id:null,school_ids:schoolIds}
+    } else if (body.action === 'provision_staff' || body.action === 'provision_service_provider') {
       if (!uuid.test(body.profileId)) return json({ error: 'Invalid staff profile.' }, 400)
       const { data, error } = await caller.from('staff_profiles').select('id,full_name,email,phone,user_id,role,deleted_at,is_active')
         .eq('id', body.profileId).is('deleted_at', null).maybeSingle()
-      if (error || !data || data.role !== 'trainer' || data.user_id || !data.is_active)
-        return json({ error: 'Choose an active, unlinked trainer profile.' }, 400)
+      if (error || !data || data.role !== (isProvider ? 'service_provider' : 'trainer') || data.user_id || !data.is_active)
+        return json({ error: 'Choose an active, unlinked staff profile.' }, 400)
       trainer = data
       target = data.id
     } else return json({ error: 'Unknown operation.' }, 400)
 
     const email = cleanEmail(trainer.email), name = text(trainer.full_name), phone = text(trainer.phone)
     if (!emailPattern.test(email) || !name || (!target && !/^\+?[0-9 ()-]{7,25}$/.test(phone)))
-      return json({ error: 'Enter a valid trainer name, email address and mobile number.' }, 400)
+      return json({ error: 'Enter a valid staff name, email address and mobile number.' }, 400)
     const { data: duplicates, error: duplicateError } = await caller.from('staff_profiles').select('id').ilike('email', email)
     if (duplicateError) return json({ error: duplicateError.message }, 400)
     if (duplicates?.some(p => p.id !== target)) return json({ error: 'This email already belongs to a staff profile. Use the existing trainer or another email.' }, 409)
 
+    const issuedPassword = isProvider ? temporaryPassword() : await defaultPassword()
+    const metadata = {...(isProvider ? {cyient_initial_password_digest:await passwordDigest(issuedPassword)} : {}),cyient_must_change_password:true}
     const { data: created, error: createError } = await admin.auth.admin.createUser({
-      email, password: await defaultPassword(), email_confirm: true,
-      app_metadata: { cyient_must_change_password: true }, user_metadata: { full_name: name }
+      email, password: issuedPassword, email_confirm: true,
+      app_metadata: metadata, user_metadata: { full_name: name }
     })
     if (createError || !created.user) {
       const duplicate = createError?.code === 'email_exists' || createError?.code === 'user_already_exists' || /already.*(register|exist)|registered/i.test(createError?.message || '')
@@ -107,7 +129,8 @@ Deno.serve(async req => {
     let result
     if (rpc === 'create_school_with_trainer') result = await caller.rpc(rpc, { ...args, trainer_data: details })
     else if (rpc === 'replace_school_trainer') result = await caller.rpc(rpc, { ...args, new_trainer: details })
-    else result = await caller.from('staff_profiles').update({ user_id: userId, email }).eq('id', target!).is('user_id', null).eq('is_active', true).is('deleted_at', null).select('id').single()
+    else if (rpc === 'save_service_provider') result = await caller.rpc(rpc,{...args,provider_data:{full_name:name,phone,email,is_active:body.provider.is_active===true},login_user_id:userId})
+    else result = await caller.from('staff_profiles').update({ user_id: userId, email }).eq('id', target!).eq('role',isProvider?'service_provider':'trainer').is('user_id', null).eq('is_active', true).is('deleted_at', null).select('id').single()
     if (result.error) {
       // On a definite DB failure, remove only the newly created, still-unlinked
       // identity. Never delete or reset any pre-existing Auth account.
@@ -115,7 +138,7 @@ Deno.serve(async req => {
       if (!lookupError && !linked) await admin.auth.admin.deleteUser(userId)
       return json({ error: result.error.message }, 400)
     }
-    return json({ success: true, id: target || result.data })
+    return json({ success: true, id: target || result.data, ...(isProvider ? {temporaryPassword:issuedPassword} : {}) })
   } catch (e) {
     // Do not log incoming credentials or service keys.
     return json({ error: e instanceof Error ? e.message : 'Unable to complete trainer login operation.' }, 400)

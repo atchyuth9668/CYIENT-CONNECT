@@ -2,12 +2,13 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ShieldAlert, Calendar, Building2, Users } from 'lucide-react'
+import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ShieldAlert, Calendar, Building2, Users, Wrench } from 'lucide-react'
 import type { Role } from '@/types/database'
 
 const navItems = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin','trainer','service_provider'] },
   { name: 'Schools & staff', href: '/dashboard/schools', icon: Building2, roles: ['admin'] },
+  { name: 'Service providers', href: '/dashboard/service-providers', icon: Wrench, roles: ['admin'] },
   { name: 'Classes & students', href: '/dashboard/roster', icon: Users, roles: ['admin','trainer'] },
   { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin','trainer'] },
   { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'] },

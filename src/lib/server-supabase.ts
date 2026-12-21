@@ -37,7 +37,8 @@ export async function getAuthenticatedStaff() {
 }
 
 // Invoke the protected Supabase Edge Function with the caller's verified session.
-// The service-role key and initial password never leave the Edge Function.
+// The service-role key and shared trainer password never leave the Edge Function.
+// A new provider's unique temporary credential is returned only to the creating admin.
 export async function trainerAccountOperation(supabase: Awaited<ReturnType<typeof createServerClient>>, body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke('trainer-accounts', { body })
   if (error) {
@@ -48,5 +49,5 @@ export async function trainerAccountOperation(supabase: Awaited<ReturnType<typeo
     throw new Error(detail || 'Could not complete the trainer account operation. Please retry.')
   }
   if (!data?.success) throw new Error(data?.error || 'Trainer account operation failed.')
-  return data as { success: true; id?: string }
+  return data as { success: true; id?: string; temporaryPassword?: string }
 }
