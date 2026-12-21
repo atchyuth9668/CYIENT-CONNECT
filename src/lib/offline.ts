@@ -1,7 +1,7 @@
 const DB_NAME = 'cyient_ai_labs_offline'
 const DB_VERSION = 1
 
-import { createServerClient } from '@/lib/supabase'
+import { createSupabaseBrowserClient } from '@/lib/supabase'
 
 const STORES = [
   'trainer_attendance',
@@ -82,7 +82,7 @@ export async function syncPendingRecords(storeName: string, table: string): Prom
   const tx = db.transaction(storeName, 'readwrite')
   const store = tx.objectStore(storeName)
   const ids = await reqToPromise<string[]>(store.getAllKeys() as IDBRequest<string[]>)
-  const supabase = createServerClient()
+  const supabase = createSupabaseBrowserClient()
   for (const id of ids) {
     const record = await reqToPromise<any>(store.get(id) as IDBRequest<any>)
     if (!record || record.synced_at) continue

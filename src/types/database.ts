@@ -26,6 +26,7 @@ export interface School {
   name: string
   code: string
   city?: string | null
+  maps_url?: string | null
   address?: string | null
   latitude: number
   longitude: number
@@ -39,7 +40,7 @@ export interface School {
 export interface StaffProfile {
   id: string
   user_id?: string | null
-  school_id: string
+  school_id: string | null
   role: Role
   full_name: string
   email?: string | null

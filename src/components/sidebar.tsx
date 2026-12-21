@@ -1,62 +1,33 @@
+'use client'
+
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  LayoutDashboard,
-  ClipboardCheck,
-  FileText,
-  Users,
-  UsersRound,
-  BarChart3,
-  LogOut,
-  Settings,
-  ShieldAlert,
-  Calendar,
-} from 'lucide-react'
+import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ShieldAlert, Calendar, Building2, Users } from 'lucide-react'
+import type { Role } from '@/types/database'
 
 const navItems = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Trainer Attendance', href: '/dashboard/attendance', icon: ClipboardCheck },
-  { name: 'Student Attendance', href: '/dashboard/students', icon: UsersRound },
-  { name: 'Leave Requests', href: '/dashboard/leave', icon: Calendar },
-  { name: 'Issue Reports', href: '/dashboard/issues', icon: ShieldAlert },
-  { name: 'Reports', href: '/dashboard/reports', icon: BarChart3 },
-  { name: 'Schools', href: '/dashboard/schools', icon: Users },
-  { name: 'Settings', href: '/dashboard/settings', icon: Settings },
+  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, roles: ['admin','trainer','service_provider'] },
+  { name: 'Schools & staff', href: '/dashboard/schools', icon: Building2, roles: ['admin'] },
+  { name: 'Classes & students', href: '/dashboard/roster', icon: Users, roles: ['admin','trainer'] },
+  { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin','trainer'] },
+  { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'] },
+  { name: 'Leave requests', href: '/dashboard/leave', icon: Calendar, roles: ['admin','trainer'] },
+  { name: 'Issue reports', href: '/dashboard/issues', icon: ShieldAlert, roles: ['admin','trainer','service_provider'] },
+  { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, roles: ['admin'] },
 ]
-
-export function Sidebar() {
+export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const pathname = usePathname()
-  return (
-    <aside className="w-64 bg-white border-r border-gray-200 flex flex-col">
-      <div className="p-6 flex items-center gap-2 border-b border-gray-100">
-        <ShieldAlert className="w-8 h-8 text-indigo-600" />
-        <span className="text-xl font-bold text-gray-800">CYIENT AI LABS</span>
-      </div>
-      <nav className="flex-1 px-4 space-y-1">
-        {navItems.map((item) => (
-          <Link
-            key={item.name}
-            href={item.href}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-              pathname === item.href
-                ? 'bg-indigo-50 text-indigo-700'
-                : 'text-gray-600 hover:bg-gray-100'
-            }`}
-          >
-            <item.icon className="w-5 h-5" />
-            {item.name}
-          </Link>
-        ))}
-      </nav>
-      <div className="p-4 border-t border-gray-100">
-        <Link
-          href="/logout"
-          className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors"
-        >
-          <LogOut className="w-5 h-5" />
-          Sign out
-        </Link>
-      </div>
-    </aside>
-  )
+  return <aside className="lg:w-64 lg:min-h-screen shrink-0 bg-slate-950 text-white">
+    <Link href="/dashboard" className="flex items-center gap-3 px-5 py-6">
+      <span className="w-10 h-10 bg-indigo-500 rounded-xl flex items-center justify-center"><Building2 className="w-5 h-5" /></span>
+      <div><p className="font-bold text-lg leading-tight">CYIENT AI LABS</p><p className="text-xs text-slate-400">Training management</p></div>
+    </Link>
+    <nav aria-label="Main navigation" className="flex lg:flex-col overflow-x-auto gap-1 px-3 pb-4">
+      {navItems.filter(item => item.roles.includes(role)).map(item => <Link key={item.href} href={item.href}
+        aria-current={pathname === item.href ? 'page' : undefined}
+        className={`flex shrink-0 items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium ${pathname === item.href ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
+        <item.icon className="w-5 h-5 shrink-0" />{item.name}
+      </Link>)}
+    </nav>
+  </aside>
 }

@@ -1,351 +1,59 @@
 'use client'
-
-import { useState, useEffect } from 'react'
-import { getMonthlyReportData } from '@/actions/reports'
-import { getSchools } from '@/actions/attendance'
-import {
-  FileDown, FileText, BarChart3, Calendar, Users, ShieldCheck, Check, X, Loader2, AlertCircle,
-} from 'lucide-react'
-import { jsPDF } from 'jspdf'
+import {useState,useEffect,type FormEvent} from 'react'
+import {useStaff} from '@/components/staff-context'
+import {useSchools} from '@/components/use-schools'
+import {getMonthlyReportData} from '@/actions/reports'
+import {jsPDF} from 'jspdf'
 import ExcelJS from 'exceljs'
-
-interface ReportType {
-  title: string
-  description: string
-  icon: any
-  color: string
-}
-
-const reportTypes: ReportType[] = [
-  {
-    title: 'Monthly Attendance Report',
-    description: 'Per-school monthly attendance summary',
-    icon: Calendar,
-    color: 'bg-blue-100 text-blue-600',
-  },
-  {
-    title: 'Trainer Performance Report',
-    description: 'Trainer check-in and check-out trends',
-    icon: BarChart3,
-    color: 'bg-indigo-100 text-indigo-600',
-  },
-  {
-    title: 'Issue Resolution Report',
-    description: 'Issue status and approval pipeline',
-    icon: ShieldCheck,
-    color: 'bg-green-100 text-green-600',
-  },
-  {
-    title: 'Leave Summary Report',
-    description: 'Leave requests and approval status',
-    icon: Users,
-    color: 'bg-orange-100 text-orange-600',
-  },
-]
-
-export default function ReportsPage() {
-  const [schoolId, setSchoolId] = useState('')
-  const [month, setMonth] = useState(1)
-  const [year, setYear] = useState(2026)
-  const [schools, setSchools] = useState<any[]>([])
-  const [loading, setLoading] = useState(false)
-  const [data, setData] = useState<any>(null)
-  const [message, setMessage] = useState({ text: '', type: 'info' as 'info' | 'success' | 'error' })
-
-  useEffect(() => {
-    setMonth(new Date().getMonth() + 1)
-    setYear(new Date().getFullYear())
-  }, [])
-
-  useEffect(() => {
-    const load = async () => {
-      const { data: s } = await getSchools()
-      setSchools(s || [])
-    }
-    load()
-  }, [])
-
-  useEffect(() => {
-    const load = async () => {
-      if (!schoolId || !month || !year) return
-      setLoading(true)
-      try {
-        const d = await getMonthlyReportData(schoolId, Number(month), Number(year))
-        setData(d)
-        setMessage({ text: 'Report data loaded', type: 'success' })
-      } catch (err: any) {
-        setMessage({ text: err.message || 'Failed to load report data', type: 'error' })
-      } finally {
-        setLoading(false)
-      }
-    }
-    load()
-  }, [schoolId, month, year])
-
-  async function handlePDFDownload() {
-    if (!data || !schoolId || !month || !year) return
-    setLoading(true)
-    try {
-      const doc = new jsPDF()
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const centerX = pageWidth / 2
-
-      doc.setFontSize(18)
-      doc.setTextColor(40, 40, 40)
-      doc.text(`Monthly Report: ${data.school?.name || 'School'}`, centerX, 20, { align: 'center' })
-      doc.setFontSize(12)
-      doc.text(
-        `Period: ${new Date(Number(year), Number(month) - 1, 1).toLocaleString('en-US', { month: 'long' })} ${year}`,
-        centerX,
-        32,
-        { align: 'center' }
-      )
-
-      let y = 50
-      const addSection = (title: string, rows: string[][], header: string[], startY: number) => {
-        doc.setFontSize(14)
-        doc.setTextColor(0, 0, 0)
-        doc.text(title, 14, startY)
-        let curY = startY + 8
-        doc.setFontSize(9)
-        header.forEach((h, i) => doc.text(h, 14 + i * 45, curY))
-        curY += 5
-        rows.forEach((row) => {
-          row.forEach((cell, i) => doc.text(String(cell), 14 + i * 45, curY))
-          curY += 6
-        })
-        return curY + 8
-      }
-
-      y = addSection(
-        'Trainer Attendance',
-        data.trainerAttendance.map((t: any) => [t.trainer?.full_name || 'Unknown', t.check_in_time ? 'Yes' : 'No', t.status || 'N/A']),
-        ['Trainer', 'Check-in', 'Status'],
-        y
-      )
-
-      y = addSection(
-        'Student Attendance',
-        data.studentAttendance.map((s: any) => [s.student?.full_name || 'Unknown', s.status || 'N/A']),
-        ['Student', 'Status'],
-        y
-      )
-
-      doc.setFontSize(14)
-      doc.text('Summary', 14, y)
-      const summary = data.summary
-      doc.setFontSize(10)
-      const summaryLines = [
-        `Trainers checked in: ${summary.trainersCheckedIn || 0}`,
-        `Students present: ${summary.studentsPresent || 0}`,
-        `Pending leave requests: ${summary.pendingLeave || 0}`,
-        `Open issues: ${summary.openIssues || 0}`,
-      ]
-      summaryLines.forEach((line, i) => {
-        doc.text(line, 14, y + 8 + i * 7)
-      })
-
-      const pdfBlob = doc.output('blob')
-      const url = URL.createObjectURL(pdfBlob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${data.school?.code || 'report'}_monthly_${year}_${month}.pdf`
-      a.click()
-      URL.revokeObjectURL(url)
-
-      setMessage({ text: 'PDF report generated', type: 'success' })
-    } catch (err: any) {
-      setMessage({ text: err.message || 'Failed to generate PDF', type: 'error' })
-    } finally {
-      setLoading(false)
-    }
+import {FileDown,FileText} from 'lucide-react'
+type Data=Awaited<ReturnType<typeof getMonthlyReportData>>
+type Section={title:string;head:string[];rows:string[][]}
+const field='w-full rounded-lg p-2.5 border border-slate-300'
+const fmt=(t?:string|null)=>t?new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—'
+function sections(d:Data):Section[]{return [
+ {title:'Summary',head:['Metric','Count'],rows:Object.entries(d.summary).map(([k,v])=>[k.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase()),String(v)])},
+ {title:'Trainer Attendance',head:['Trainer','Check in (IST)','Check out (IST)','Status'],rows:d.trainerAttendance.map(t=>[t.trainer?.full_name||'Unknown',fmt(t.check_in_time),fmt(t.check_out_time),t.status])},
+ {title:'Student Attendance',head:['Student','Roll','Class','Date','Status'],rows:d.studentAttendance.map(s=>[s.student?.full_name||'Unknown',s.student?.roll_number||'—',s.class?.name||'—',s.attendance_date,s.status])},
+ {title:'Leave Requests',head:['Trainer','From','To','Status'],rows:d.leaveRequests.map(l=>[l.trainer?.full_name||'Unknown',l.start_date,l.end_date,l.status])},
+ {title:'Issue Reports',head:['Category','Description','Status','Created'],rows:d.issueReports.map(i=>[i.category,i.description,i.status,fmt(i.created_at)])},
+]}
+export default function ReportsPage(){
+ const profile=useStaff();const {schools,schoolId,setSchoolId,schoolError}=useSchools()
+ const [month,setMonth]=useState(new Date().getMonth()+1),[year,setYear]=useState(new Date().getFullYear()),[data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
+ useEffect(()=>{setData(null);setNotice('')},[schoolId,month,year])
+ async function load(e:FormEvent){e.preventDefault();if(!schoolId)return;setBusy(true);setData(null);try{setData(await getMonthlyReportData(schoolId,month,year));setNotice('Report ready.')}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ const period=`${year}-${String(month).padStart(2,'0')}`
+ async function pdf(){if(!data)return;setBusy(true);try{const doc=new jsPDF({orientation:'landscape'}),width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight(),margin=12
+  let y=margin
+  const pageTitle=()=>{doc.setFontSize(15);doc.text('CYIENT AI LABS | '+String(data.school.name).slice(0,75),margin,y);y+=8;doc.setFontSize(10);doc.text('Monthly report • '+period,margin,y);y+=9}
+  pageTitle()
+  for(const s of sections(data)){
+   if(y+20>height-margin){doc.addPage();y=margin;pageTitle()}
+   doc.setFontSize(12);doc.text(s.title,margin,y);y+=7
+   const col=(width-margin*2)/s.head.length
+   const header=()=>{doc.setFontSize(9);doc.setFont('helvetica','bold');s.head.forEach((h,i)=>doc.text(h,margin+i*col,y));y+=6;doc.setFont('helvetica','normal')}
+   header();for(const row of s.rows.length?s.rows:[[ 'No records' ]]){
+    doc.setFontSize(9)
+    const cells=row.map(v=>doc.splitTextToSize(String(v??''),col-3) as string[])
+    // Split even extremely long cells across pages instead of clipping.
+    const lines=Math.max(1,...cells.map(c=>c.length))
+    for(let offset=0;offset<lines;offset++){
+      if(y+5>height-margin){doc.addPage();y=margin;pageTitle();header()}
+      cells.forEach((c,i)=>{if(c[offset])doc.text(c[offset],margin+i*col,y)})
+      y+=4.5
+    } y+=2
+   }
+   y+=8
   }
-
-  async function handleExcelDownload() {
-    if (!data || !schoolId || !month || !year) return
-    setLoading(true)
-    try {
-      const workbook = new ExcelJS.Workbook()
-      const worksheet = workbook.addWorksheet('Monthly Report')
-
-      worksheet.addRow([`Monthly Report: ${data.school?.name || 'School'}`])
-      worksheet.getRow(1).font = { size: 16, bold: true }
-      worksheet.addRow([
-        `Period: ${new Date(Number(year), Number(month) - 1, 1).toLocaleString('en-US', { month: 'long' })} ${year}`,
-      ])
-      worksheet.addRow([])
-
-      worksheet.addRow(['Trainer Attendance'])
-      worksheet.getRow(worksheet.lastRow!.number).font = { bold: true, size: 12 }
-      worksheet.addRow(['Trainer', 'Check-in', 'Status'])
-      data.trainerAttendance.forEach((t: any) => {
-        worksheet.addRow([t.trainer?.full_name || 'Unknown', t.check_in_time ? 'Yes' : 'No', t.status || 'N/A'])
-      })
-      worksheet.addRow([])
-
-      worksheet.addRow(['Student Attendance'])
-      worksheet.getRow(worksheet.lastRow!.number).font = { bold: true, size: 12 }
-      worksheet.addRow(['Student', 'Status'])
-      data.studentAttendance.forEach((s: any) => {
-        worksheet.addRow([s.student?.full_name || 'Unknown', s.status || 'N/A'])
-      })
-      worksheet.addRow([])
-
-      worksheet.addRow(['Summary'])
-      worksheet.getRow(worksheet.lastRow!.number).font = { bold: true, size: 12 }
-      const summary = data.summary
-      worksheet.addRow([`Trainers checked in: ${summary.trainersCheckedIn || 0}`])
-      worksheet.addRow([`Students present: ${summary.studentsPresent || 0}`])
-      worksheet.addRow([`Pending leave requests: ${summary.pendingLeave || 0}`])
-      worksheet.addRow([`Open issues: ${summary.openIssues || 0}`])
-
-      const buffer = await workbook.xlsx.writeBuffer()
-      const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${data.school?.code || 'report'}_monthly_${year}_${month}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-
-      setMessage({ text: 'Excel report generated', type: 'success' })
-    } catch (err: any) {
-      setMessage({ text: err.message || 'Failed to generate Excel', type: 'error' })
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Monthly Reports</h1>
-        <p className="text-gray-600">
-          Generate PDF and Excel reports per school, per month.
-        </p>
-      </div>
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm mb-6">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">Generate Report</h2>
-        <form
-          className="grid grid-cols-2 gap-4"
-          onSubmit={(e) => e.preventDefault()}
-        >
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">School</label>
-            <select
-              value={schoolId}
-              onChange={(e) => setSchoolId(e.target.value)}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-              required
-            >
-              <option value="">Select a school</option>
-              {schools.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Month</label>
-            <select
-              value={String(month)}
-              onChange={(e) => setMonth(Number(e.target.value))}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-              required
-            >
-              <option value="">Select month</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
-                <option key={m} value={m}>
-                  {new Date(2000, m - 1).toLocaleString('en-US', { month: 'long' })} ({m})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Year</label>
-            <select
-              value={String(year)}
-              onChange={(e) => setYear(Number(e.target.value))}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-              required
-            >
-              <option value="">Select year</option>
-              {[2024, 2025, 2026].map((y) => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
-          </div>
-          <div className="col-span-2">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors disabled:opacity-60"
-            >
-              {loading ? 'Generating...' : 'Load Report Data'}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {message.text && (
-        <div
-          className={`p-4 rounded-lg flex items-center gap-3 ${
-            message.type === 'success'
-              ? 'bg-green-50 border border-green-200 text-green-700'
-              : message.type === 'error'
-                ? 'bg-red-50 border border-red-200 text-red-700'
-                : 'bg-blue-50 border border-blue-200 text-blue-700'
-          }`}
-        >
-          {message.type === 'success' ? <Check className="w-5 h-5" /> : message.type === 'error' ? <AlertCircle className="w-5 h-5" /> : <BarChart3 className="w-5 h-5" />}
-          <span>{message.text}</span>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex justify-center py-4">
-          <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-        </div>
-      ) : schoolId && month && year ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {reportTypes.map((report) => (
-            <div key={report.title} className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-              <div className={`w-12 h-12 rounded-lg ${report.color} flex items-center justify-center mb-4`}>
-                <report.icon className="w-6 h-6" />
-              </div>
-              <h3 className="font-semibold text-gray-800 mb-2">{report.title}</h3>
-              <p className="text-sm text-gray-600 mb-4">{report.description}</p>
-              <div className="flex gap-2">
-                <button
-                  onClick={handlePDFDownload}
-                  disabled={!data}
-                  className="flex-1 px-3 py-2 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 transition-colors disabled:opacity-60"
-                >
-                  <FileText className="w-4 h-4 mr-2" /> PDF
-                </button>
-                <button
-                  onClick={handleExcelDownload}
-                  disabled={!data}
-                  className="flex-1 px-3 py-2 bg-green-600 text-white text-sm rounded hover:bg-green-700 transition-colors disabled:opacity-60"
-                >
-                  <FileDown className="w-4 h-4 mr-2" /> Excel
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="text-gray-500 text-center py-8">Select a school, month, and year to generate reports.</p>
-      )}
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">Scheduled Reports</h2>
-        <p className="text-gray-600 text-sm">
-          Reports are automatically generated on the 1st of each month and emailed to school administrators and management stakeholders.
-        </p>
-      </div>
-    </div>
-  )
+  doc.save(`${data.school.code}_${period}.pdf`);setNotice('PDF generated.')
+ }catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ async function excel(){if(!data)return;setBusy(true);try{const book=new ExcelJS.Workbook()
+  for(const s of sections(data)){const sheet=book.addWorksheet(s.title);sheet.addRow([data.school.name,period]);sheet.addRow(s.head);sheet.getRow(2).font={bold:true};s.rows.forEach(row=>sheet.addRow(row));s.head.forEach((_,i)=>sheet.getColumn(i+1).width=28);sheet.views=[{state:'frozen',ySplit:2}]}
+  const bytes=await book.xlsx.writeBuffer();const blob=new Blob([bytes as unknown as BlobPart],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${data.school.code}_${period}.xlsx`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice('Excel generated.')
+ }catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ if(profile.role!=='admin')return <p>Administrator access required.</p>
+ return <div className="space-y-5"><h1 className="text-2xl font-bold">Monthly reports</h1><form onSubmit={load} className="bg-white rounded-xl border p-5 grid sm:grid-cols-3 gap-4">
+ <label>School<select required disabled={busy} className={field} value={schoolId} onChange={e=>setSchoolId(e.target.value)}><option value="">Choose school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Month<select className={field} disabled={busy} value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Date(2000,i).toLocaleString('en',{month:'long'})}</option>)}</select></label><label>Year<input className={field} type="number" min={2000} max={2100} value={year} disabled={busy} onChange={e=>setYear(Number(e.target.value))}/></label><button disabled={busy||!schoolId} className="sm:col-span-3 rounded-lg py-3 bg-indigo-600 text-white disabled:opacity-50">{busy?'Working…':'Load monthly report'}</button></form>
+ {(notice||schoolError)&&<p role="status" className="p-4 bg-slate-100 rounded-lg">{notice||schoolError}</p>}
+ {data&&<section className="bg-white rounded-xl border p-5 space-y-5"><h2 className="font-semibold text-xl">{data.school.name} — {period}</h2><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{sections(data)[0].rows.map(([label,value])=><div key={label} className="rounded-lg bg-slate-50 p-4"><p className="text-sm text-slate-500">{label}</p><p className="text-2xl font-bold">{value}</p></div>)}</div><div className="flex gap-3"><button disabled={busy} onClick={pdf} className="bg-indigo-600 rounded-lg px-4 py-2 text-white flex gap-2"><FileText className="w-5 h-5"/>Download PDF</button><button disabled={busy} onClick={excel} className="border rounded-lg px-4 py-2 flex gap-2"><FileDown className="w-5 h-5"/>Download Excel</button></div><p className="text-sm text-slate-500">Includes trainer and student attendance, leave requests, and issues. Data is filtered by school and selected month.</p></section>}</div>
 }

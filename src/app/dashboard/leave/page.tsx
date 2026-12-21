@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { submitLeaveRequest, approveLeaveRequest, getLeaveRequests } from '@/actions/leave'
-import { getCurrentUser } from '@/lib/auth'
+import { useStaff } from '@/components/staff-context'
 import { Calendar, Loader2, Check, Clock } from 'lucide-react'
 
 export default function LeaveRequestsPage() {
-  const [profile, setProfile] = useState<any>(null)
+  const profile = useStaff()
   const [requests, setRequests] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [startDate, setStartDate] = useState('')
@@ -14,56 +14,39 @@ export default function LeaveRequestsPage() {
   const [reason, setReason] = useState('')
   const [message, setMessage] = useState({ text: '', type: 'info' as 'info' | 'success' | 'error' })
 
-  useEffect(() => {
-    loadProfile()
-  }, [])
-
-  async function loadProfile() {
-    const p = await getCurrentUser()
-    setProfile(p)
-    if (p?.school_id) {
-      loadRequests(p.school_id)
-    }
-  }
-
-  async function loadRequests(schoolId: string) {
+  useEffect(() => { void loadRequests() }, [])
+  async function loadRequests() {
     setLoading(true)
-    const { data } = await getLeaveRequests(schoolId)
-    setRequests(data || [])
-    setLoading(false)
+    try {
+      const {data,error}=await getLeaveRequests(profile.role==='admin'?undefined:profile.school_id||undefined)
+      if(error) throw new Error(error.message)
+      setRequests(data||[])
+    } catch(e) { setMessage({text:e instanceof Error?e.message:String(e),type:'error'}) }
+    finally {setLoading(false)}
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!profile?.school_id) return
+    if (!profile.school_id || profile.role !== 'trainer') return
     setLoading(true)
-    const { error } = await submitLeaveRequest(
-      profile.id,
-      profile.school_id,
-      startDate,
-      endDate,
-      reason
-    )
-    setLoading(false)
-    if (error) {
-      setMessage({ text: error, type: 'error' })
-    } else {
-      setMessage({ text: 'Leave request submitted', type: 'success' })
-      setStartDate('')
-      setEndDate('')
-      setReason('')
-      if (profile.school_id) loadRequests(profile.school_id)
-    }
+    try {
+      const result = await submitLeaveRequest(profile.id,profile.school_id,startDate,endDate,reason)
+      if(!result.success) throw new Error(result.error)
+      setMessage({text:'Leave request submitted',type:'success'})
+      setStartDate('');setEndDate('');setReason('')
+      await loadRequests()
+    } catch(e) {setMessage({text:e instanceof Error?e.message:String(e),type:'error'})}
+    finally {setLoading(false)}
   }
-
-  async function handleAction(id: string, approve: boolean, rejectionReason?: string) {
-    const { error } = await approveLeaveRequest(id, profile?.id || '', !approve, rejectionReason)
-    if (error) {
-      setMessage({ text: error, type: 'error' })
-    } else {
-      setMessage({ text: `Leave ${approve ? 'approved' : 'rejected'}`, type: 'success' })
-      if (profile?.school_id) loadRequests(profile.school_id)
-    }
+  async function handleAction(id:string,approve:boolean,rejectionReason?:string) {
+    setLoading(true)
+    try {
+      const r=await approveLeaveRequest(id,profile.id,!approve,rejectionReason)
+      if(!r.success)throw new Error(r.error)
+      setMessage({text:approve?'Leave approved':'Leave rejected',type:'success'})
+      await loadRequests()
+    }catch(e){setMessage({text:e instanceof Error?e.message:String(e),type:'error'})}
+    finally{setLoading(false)}
   }
 
   const statusColor = (status: string) => {
@@ -75,6 +58,7 @@ export default function LeaveRequestsPage() {
     }
   }
 
+  if(profile.role==='service_provider') return <p>Trainer or administrator access required.</p>
   return (
     <div className="space-y-6">
       <div>
@@ -95,7 +79,7 @@ export default function LeaveRequestsPage() {
         </div>
       )}
 
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+      {profile.role === 'trainer' && <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
         <h2 className="text-lg font-semibold text-gray-800 mb-4">Submit Leave Request</h2>
         <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
@@ -137,7 +121,7 @@ export default function LeaveRequestsPage() {
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calendar className="w-4 h-4" />} Submit
           </button>
         </form>
-      </div>
+      </div>}
 
       <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
         <h2 className="text-lg font-semibold text-gray-800 mb-4">All Leave Requests</h2>
@@ -162,7 +146,7 @@ export default function LeaveRequestsPage() {
               <tbody>
                 {requests.map((req) => (
                   <tr key={req.id} className="border-b border-gray-100 hover:bg-gray-50">
-                    <td className="py-3 text-gray-800">{req.trainer?.full_name || 'Unknown'}</td>
+                    <td className="py-3 text-gray-800">{req.trainer?.full_name || 'Trainer'}<p className="text-xs text-slate-500">{req.school?.name}</p></td>
                     <td className="py-3 text-gray-600">{req.start_date} to {req.end_date}</td>
                     <td className="py-3 text-gray-600">{req.reason}</td>
                     <td className="py-3">
@@ -171,10 +155,10 @@ export default function LeaveRequestsPage() {
                       </span>
                     </td>
                     <td className="py-3">
-                      {req.status === 'pending' && (
+                      {profile.role==='admin' && req.status === 'pending' && (
                         <div className="flex gap-2">
                           <button
-                            onClick={() => handleAction(req.id, true)}
+                            disabled={loading} onClick={() => handleAction(req.id, true)}
                             className="px-3 py-1 text-xs bg-green-100 text-green-700 rounded hover:bg-green-200"
                           >
                             Approve

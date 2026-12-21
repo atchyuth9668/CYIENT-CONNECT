@@ -2,42 +2,28 @@ import { createSupabaseBrowserClient } from './supabase'
 import type { StaffProfile, Role } from '@/types/database'
 
 export async function signIn(email: string, password: string) {
-  const supabase = createSupabaseBrowserClient()
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  })
-  return { data, error }
+  return createSupabaseBrowserClient().auth.signInWithPassword({ email, password })
 }
 
 export async function signOut() {
-  const supabase = createSupabaseBrowserClient()
-  const { error } = await supabase.auth.signOut()
-  return { error }
+  return createSupabaseBrowserClient().auth.signOut()
 }
 
 export async function getCurrentSession() {
-  const supabase = createSupabaseBrowserClient()
-  const { data } = await supabase.auth.getSession()
+  const { data } = await createSupabaseBrowserClient().auth.getSession()
   return data.session
 }
 
 export async function getCurrentUser(): Promise<StaffProfile | null> {
   const supabase = createSupabaseBrowserClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-
-  const { data: profile } = await supabase
-    .from('staff_profiles')
-    .select('*')
-    .eq('user_id', user.id)
-    .is('deleted_at', null)
-    .maybeSingle()
-
-  return (profile as StaffProfile) ?? null
+  const { data: { user }, error } = await supabase.auth.getUser()
+  if (error || !user) return null
+  const response = await supabase.from('staff_profiles').select('*')
+    .eq('user_id', user.id).eq('is_active', true).is('deleted_at', null).maybeSingle()
+  if (response.error) throw new Error(response.error.message)
+  return response.data as StaffProfile | null
 }
 
 export async function getUserRole(): Promise<Role | null> {
-  const profile = await getCurrentUser()
-  return profile?.role ?? null
+  return (await getCurrentUser())?.role ?? null
 }

@@ -1,294 +1,33 @@
 'use client'
-
-import { useState, useEffect } from 'react'
-import { submitIssueReport, getIssueReports, updateIssueStatus } from '@/actions/issues'
-import { getCurrentUser } from '@/lib/auth'
-import { ShieldAlert, Loader2, Check, Clock, AlertTriangle } from 'lucide-react'
-
-interface NextStep {
-  label: string
-  targetStatus: any
-  action: string
-  role: string
+import {useEffect,useState,type FormEvent} from 'react'
+import {useStaff} from '@/components/staff-context'
+import {useSchools} from '@/components/use-schools'
+import {getIssueReports,submitIssueReport,updateIssueStatus,getIssueApprovalHistory} from '@/actions/issues'
+import {uploadPhotos,openPhoto} from '@/lib/issue-photos'
+import type {IssueStatus} from '@/types/database'
+const steps:Record<string,{label:string;status:IssueStatus;role:string}>={
+ reported:{label:'Inspect',status:'inspected',role:'service_provider'},
+ inspected:{label:'Resolve',status:'resolved',role:'service_provider'},
+ resolved:{label:'Submit for trainer review',status:'pending_teacher_approval',role:'service_provider'},
+ pending_teacher_approval:{label:'Approve trainer review',status:'pending_admin_approval',role:'trainer'},
+ pending_admin_approval:{label:'Final approval',status:'approved',role:'admin'},
 }
-
-const NEXT_STEP: Record<string, NextStep> = {
-  reported: { label: 'Inspect', targetStatus: 'inspected', action: 'inspected', role: 'service_provider' },
-  inspected: { label: 'Resolve', targetStatus: 'resolved', action: 'resolved', role: 'service_provider' },
-  resolved: { label: 'Review & Approve', targetStatus: 'pending_teacher_approval', action: 'approved', role: 'trainer' },
-  pending_teacher_approval: { label: 'Admin Review', targetStatus: 'pending_admin_approval', action: 'approved', role: 'admin' },
-  pending_admin_approval: { label: 'Approve Final', targetStatus: 'approved', action: 'approved', role: 'admin' },
-}
-
-export default function IssueReportsPage() {
-  const [profile, setProfile] = useState<any>(null)
-  const [reports, setReports] = useState<any[]>([])
-  const [loading, setLoading] = useState(false)
-  const [category, setCategory] = useState('')
-  const [description, setDescription] = useState('')
-  const [beforePhotos, setBeforePhotos] = useState<string[]>([])
-  const [message, setMessage] = useState({ text: '', type: 'info' as 'info' | 'success' | 'error' })
-
-  useEffect(() => {
-    loadProfile()
-  }, [])
-
-  async function loadProfile() {
-    const p = await getCurrentUser()
-    setProfile(p)
-    if (p?.school_id) {
-      loadReports(p.school_id)
-    }
-  }
-
-  async function loadReports(schoolId: string) {
-    setLoading(true)
-    const { data } = await getIssueReports(schoolId)
-    setReports(data || [])
-    setLoading(false)
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!profile?.school_id) return
-    setLoading(true)
-    const { error } = await submitIssueReport(
-      profile.id,
-      profile.school_id,
-      category,
-      description,
-      beforePhotos
-    )
-    setLoading(false)
-    if (error) {
-      setMessage({ text: error, type: 'error' })
-    } else {
-      setMessage({ text: 'Issue reported successfully', type: 'success' })
-      setCategory('')
-      setDescription('')
-      setBeforePhotos([])
-      if (profile.school_id) loadReports(profile.school_id)
-    }
-  }
-
-  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = e.target.files
-    if (!files) return
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i]
-      const url = URL.createObjectURL(file)
-      setBeforePhotos((prev) => [...prev, url])
-    }
-  }
-
-  async function handleNextStep(r: any) {
-    if (!profile) return
-    const step = NEXT_STEP[r.status]
-    if (!step || profile.role !== step.role) return
-    const { error } = await updateIssueStatus(
-      r.id,
-      step.targetStatus,
-      profile.id,
-      profile.role,
-      step.action
-    )
-    if (error) {
-      setMessage({ text: error, type: 'error' })
-    } else {
-      setMessage({ text: `Issue ${step.action}d successfully`, type: 'success' })
-      if (profile.school_id) loadReports(profile.school_id)
-    }
-  }
-
-  async function handleReject(r: any) {
-    if (!profile) return
-    const reason = window.prompt('Rejection reason (required):')
-    if (reason === null) return
-    if (reason.trim() === '') {
-      setMessage({ text: 'Rejection reason is required.', type: 'error' })
-      return
-    }
-    const { error } = await updateIssueStatus(
-      r.id,
-      'rejected',
-      profile.id,
-      profile.role,
-      'rejected',
-      undefined,
-      reason
-    )
-    if (error) {
-      setMessage({ text: error, type: 'error' })
-    } else {
-      setMessage({ text: 'Issue rejected', type: 'success' })
-      if (profile.school_id) loadReports(profile.school_id)
-    }
-  }
-
-  const validTransitions: Record<string, string[]> = {
-    reported: ['inspected', 'rejected'],
-    inspected: ['resolved', 'rejected'],
-    resolved: ['pending_teacher_approval', 'rejected'],
-    pending_teacher_approval: ['pending_admin_approval', 'rejected'],
-    pending_admin_approval: ['approved', 'rejected'],
-  }
-
-  const canReject = (status: string) => {
-    return validTransitions[status]?.includes('rejected') ?? false
-  }
-
-  const statusColor = (status: string) => {
-    switch (status) {
-      case 'reported': return 'bg-blue-100 text-blue-700'
-      case 'inspected': return 'bg-yellow-100 text-yellow-700'
-      case 'resolved': return 'bg-green-100 text-green-700'
-      case 'pending_teacher_approval': return 'bg-orange-100 text-orange-700'
-      case 'pending_admin_approval': return 'bg-indigo-100 text-indigo-700'
-      case 'approved': return 'bg-emerald-100 text-emerald-700'
-      case 'rejected': return 'bg-red-100 text-red-700'
-      default: return 'bg-gray-100 text-gray-600'
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-800">Issue Reports</h1>
-        <p className="text-gray-600">Report and track issues with multi-step approval</p>
-      </div>
-
-      {message.text && (
-        <div
-          className={`p-4 rounded-lg flex items-center gap-3 ${
-            message.type === 'success'
-              ? 'bg-green-50 border border-green-200 text-green-700'
-              : message.type === 'error'
-                ? 'bg-red-50 border border-red-200 text-red-700'
-                : 'bg-blue-50 border border-blue-200 text-blue-700'
-          }`}
-        >
-          {message.type === 'success' ? <Check className="w-5 h-5" /> : message.type === 'error' ? <AlertTriangle className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-          <span>{message.text}</span>
-        </div>
-      )}
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">Report New Issue</h2>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-            >
-              <option value="">Select category</option>
-              <option value="equipment">Equipment Failure</option>
-              <option value="infrastructure">Infrastructure</option>
-              <option value="safety">Safety Concern</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-            <textarea
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={3}
-              className="w-full pl-4 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none"
-              placeholder="Describe the issue..."
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Before Photos</label>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={handlePhotoUpload}
-              className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
-            />
-            {beforePhotos.length > 0 && (
-              <p className="text-xs text-gray-500 mt-1">{beforePhotos.length} photo(s) attached</p>
-            )}
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-60 transition-colors"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldAlert className="w-4 h-4" />} Submit Report
-          </button>
-        </form>
-      </div>
-
-      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-800 mb-4">All Issue Reports</h2>
-        {loading ? (
-          <div className="flex justify-center py-4">
-            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-          </div>
-        ) : reports.length === 0 ? (
-          <p className="text-gray-500 text-center py-8">No issue reports found.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-gray-200">
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Trainer</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Category</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Status</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Next Step</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Action</th>
-                  <th className="pb-3 text-left text-sm font-semibold text-gray-600">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {reports.map((r) => {
-                  const step = NEXT_STEP[r.status]
-                  const canSeeStep = step && profile && profile.role === step.role
-                  return (
-                    <tr key={r.id} className="border-b border-gray-100 hover:bg-gray-50">
-                      <td className="py-3 text-gray-800">{r.trainer?.full_name || 'Unknown'}</td>
-                      <td className="py-3 text-gray-600">{r.category}</td>
-                      <td className="py-3">
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColor(r.status)}`}>
-                          {r.status}
-                        </span>
-                      </td>
-                      <td className="py-3 text-gray-600">
-                        {step ? step.label : '—'}
-                      </td>
-                      <td className="py-3">
-                        <div className="flex gap-2">
-                          {canSeeStep && (
-                            <button
-                              onClick={() => handleNextStep(r)}
-                              className="px-3 py-1 text-xs bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200"
-                            >
-                              {step.label}
-                            </button>
-                          )}
-                          {canReject(r.status) && (
-                            <button
-                              onClick={() => handleReject(r)}
-                              className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded hover:bg-red-200"
-                            >
-                              Reject
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3 text-gray-600">{new Date(r.created_at).toLocaleDateString()}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  )
+const field='w-full rounded-lg p-2.5 border border-slate-300'
+export default function IssuesPage(){
+ const profile=useStaff();const {schools,schoolId,setSchoolId,schoolError}=useSchools()
+ const [reports,setReports]=useState<any[]>([]),[category,setCategory]=useState(''),[description,setDescription]=useState(''),[files,setFiles]=useState<File[]>([]),[afterFiles,setAfterFiles]=useState<Record<string,File[]>>({}),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[history,setHistory]=useState<Record<string,any[]>>({})
+ async function load(){const {data,error}=await getIssueReports(schoolId||undefined);if(error)throw new Error(error.message);setReports(data||[])}
+ useEffect(()=>{setReports([]);load().catch(e=>setNotice('Error: '+e.message))},[schoolId])
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();const form=e.currentTarget;setBusy(true);try{const paths=await uploadPhotos(schoolId,files);const r=await submitIssueReport(profile.id,schoolId,category,description,paths);if(!r.success)throw new Error(r.error);setDescription('');setCategory('');setFiles([]);form.reset();setNotice('Issue report saved.');await load()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ async function transition(r:any,status:IssueStatus){let rejection:string|undefined;if(status==='rejected'){const reason=window.prompt('Rejection reason (required)');if(!reason?.trim())return;rejection=reason.trim()}
+ setBusy(true);try{const photos=status==='resolved'?await uploadPhotos(r.school_id,afterFiles[r.id]||[]):undefined;const res=await updateIssueStatus(r.id,status,profile.id,profile.role,status,undefined,rejection,photos);if(!res.success)throw new Error(res.error);setNotice('Issue status updated.');setHistory({});await load()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+ async function viewHistory(id:string){try{const r=await getIssueApprovalHistory(id);if(r.error)throw new Error(r.error.message);setHistory(h=>({...h,[id]:r.data||[]}))}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}}
+ async function photo(path:string){try{const url=await openPhoto(path);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.click()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}}
+ return <div className="space-y-5"><h1 className="text-2xl font-bold">Issue reports</h1>{(notice||schoolError)&&<p role="status" className="rounded-lg p-3 bg-slate-100">{notice||schoolError}</p>}
+ <label className="block max-w-md">School<select className={field} disabled={busy} value={schoolId} onChange={e=>setSchoolId(e.target.value)}><option value="">All accessible schools</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+ {profile.role!=='service_provider'&&<form onSubmit={submit} className="bg-white border rounded-xl p-5 space-y-3"><h2 className="font-semibold text-lg">Report new issue</h2><label className="block">Category<select required className={field} value={category} onChange={e=>setCategory(e.target.value)}><option value="">Choose category</option>{['equipment','infrastructure','safety','other'].map(c=><option key={c} value={c}>{c}</option>)}</select></label><label className="block">Description<textarea required className={field} value={description} onChange={e=>setDescription(e.target.value)} rows={3}/></label><label className="block">Before photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files||[]))} className="block mt-1"/></label><button disabled={busy||!schoolId} className="rounded-lg bg-indigo-600 text-white px-5 py-2 disabled:opacity-50">Submit report</button>{!schoolId&&<p className="text-xs text-slate-500">Choose a school first.</p>}</form>}
+ <section className="space-y-3"><h2 className="font-semibold text-lg">Reported issues ({reports.length})</h2>{!reports.length&&<p className="text-slate-500">No issues found.</p>}{reports.map(r=>{const step=steps[r.status];const permitted=step&&(profile.role===step.role||profile.role==='admin');return <article key={r.id} className="bg-white border rounded-xl p-5 space-y-3"><div className="flex justify-between gap-3"><div><p className="font-semibold capitalize">{r.category}</p><p className="text-sm text-slate-500">{r.school?.name} · {new Date(r.created_at).toLocaleDateString('en-IN')}</p></div><span className="text-xs rounded-full bg-indigo-50 text-indigo-700 px-3 py-1 h-fit">{r.status.replaceAll('_',' ')}</span></div><p className="whitespace-pre-wrap">{r.description}</p>{r.rejection_reason&&<p className="text-sm text-red-600">Rejection: {r.rejection_reason}</p>}
+ <div className="flex flex-wrap gap-2">{(r.before_photo_urls||[]).filter((p:string)=>!p.startsWith('blob:')).map((p:string,i:number)=><button key={p} onClick={()=>photo(p)} className="text-indigo-600 underline">Before {i+1}</button>)}{(r.after_photo_urls||[]).map((p:string,i:number)=><button key={p} onClick={()=>photo(p)} className="text-indigo-600 underline">After {i+1}</button>)}</div>
+ {permitted&&<div className="space-y-2">{step.status==='resolved'&&<label className="block text-sm">Resolution photos<input className="block" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setAfterFiles(v=>({...v,[r.id]:Array.from(e.target.files||[])}))}/></label>}<div className="flex flex-wrap gap-2"><button disabled={busy} className="bg-indigo-600 text-white px-4 py-2 rounded-lg disabled:opacity-50" onClick={()=>transition(r,step.status)}>{step.label}</button><button disabled={busy} className="border border-red-200 text-red-700 px-4 py-2 rounded-lg" onClick={()=>transition(r,'rejected')}>Reject</button></div></div>}
+ <button className="text-sm text-slate-600 underline" onClick={()=>viewHistory(r.id)}>View approval history</button>{history[r.id]&&<ul className="text-sm text-slate-600">{history[r.id].length?history[r.id].map(h=><li key={h.id}>{h.action} · {h.actor_role} · {new Date(h.created_at).toLocaleString('en-IN')}</li>):<li>No recorded transitions.</li>}</ul>}</article>})}</section></div>
 }

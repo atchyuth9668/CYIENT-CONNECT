@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CYIENT AI LABS — Training management
 
-## Getting Started
+Next.js App Router application using Supabase Authentication, PostgreSQL row-level security, private Storage and Vercel.
 
-First, run the development server:
+## Deployment / repair procedure
+
+1. Back up the current Supabase database. On a **new** project only, run `supabase/schema.sql` first. On an existing project, do NOT rerun that baseline schema or sample seed.
+2. In the SQL editor of the correct Supabase project, review and apply `supabase/migrations/20261221_functionality_repair.sql` once. It is transactional and can be rerun; it changes access policies, adds the Maps URL column, establishes least-privilege Data API grants and private authorization helpers, controlled issue transitions, repairs audit logging and creates a private issue-photo bucket. It does not erase school, trainer, student or attendance records. Test in a database branch/staging copy first if possible.
+3. Verify that the intended administrator already exists under Authentication → Users and has an active `staff_profiles` row with `role='admin'` and the exact matching `user_id`. If absent, an authorized database administrator must explicitly create that profile using the verified Auth UUID. Never grant an admin role based on a client-supplied email or password.
+4. In Vercel (and an uncommitted local `.env.local`), configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. No service-role key is required. Do not add credentials to this public repository.
+5. Install the original locked dependencies (`npm ci`), then `npm run build` and `npm run start`. Deploy the reviewed commit from the appropriate Vercel branch only after the database migration is ready.
+
+## Workflows
+
+- Admin: school directory, edit school coordinates and geofence; active/inactive status; assign/edit trainers and service providers; link an **existing** Auth user by email; add/edit students and create classes.
+- Trainers: assigned school attendance, GPS check-in/check-out, class roster, daily student attendance, leave requests, issue reports.
+- Service providers: assigned-school issue review, before/after evidence, inspection and resolution.
+- Issue approval: reported → inspected → resolved → pending trainer review (legacy DB status `pending_teacher_approval`) → pending admin approval → approved. Rejection requires a reason. Admin can act as an override. State changes and history are atomic.
+- Reports: monthly school-specific PDF and Excel exports containing all four datasets, with India time-zone month boundaries.
+- School/staff/student records are retained; use inactive status rather than permanent deletion. The application requires an online connection to save records. The legacy IndexedDB sync was disabled because it could report success without a database write. Any legacy queued records should be reconciled separately rather than silently replayed.
+- Create new auth users in Supabase Authentication first, then link the existing email from Schools & staff. The app never exposes a service role key. Location accuracy is a heuristic, not proof against browser GPS spoofing.
+
+## Verification
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npx tsc --noEmit
+node --test tests/geofence.test.mjs
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Use the following staging smoke-test checklist with test accounts and test data:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Admin signs in, sees role-based navigation, real totals, and all accessible schools.
+2. Create / edit one staging school + active trainer; link a staging Auth account. Verify staff can sign in, inactive staff cannot load a workspace, and trainers cannot access unrelated schools.
+3. Add a class and a student; mark attendance and change the status. Reload; verify one record exists per student/date/class.
+4. Check in with coordinates within the staging school radius, check out, reload, retry duplicate check-in, and verify a trainer outside the radius is blocked. Admin override is explicitly identified.
+5. Submit leave with valid dates; approve/reject with appropriate role, check persisted status and mandatory reason.
+6. Submit issue with private JPG/PNG/WebP image, inspect, resolve with after photo, submit for review, approve trainer review and admin approval; verify history and private-photo access. Confirm unauthorized transitions fail.
+7. Generate PDF/Excel for a selected month, including last-day records, absent/late statuses and multiple pages; inspect actual files.
+8. Sign out. Verify signed-out users cannot read records or call mutation actions.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The full original acceptance specification was not available during the repair. Confirm feature coverage against that specification before treating the project as complete.
 
-## Learn More
+Optional isolated PostgreSQL smoke test (synthetic records, no network calls to your Supabase project):
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install --no-save --package-lock=false @electric-sql/pglite@0.6.3
+node tests/db-smoke.mjs
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+This exercises the baseline plus the migration twice, role isolation, denied anonymous table access and TRUNCATE privileges, geofence/duplicate check-in and checkout, attendance updates, leave approval, issue transitions and audit records against an in-memory PostgreSQL engine with minimal Auth/Storage stubs. It does not replace a real Supabase integration test.

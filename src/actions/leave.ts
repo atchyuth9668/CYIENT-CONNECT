@@ -1,86 +1,29 @@
 'use server'
-
-import { createServerClient } from '@/lib/supabase'
-import { queueOfflineRecord, isOnline } from '@/lib/offline'
-import type { LeaveRequest } from '@/types/database'
-
-export interface LeaveRequestResult {
-  success: boolean
-  error?: string
-  data?: LeaveRequest
+import { getAuthenticatedStaff } from '@/lib/server-supabase'
+export async function submitLeaveRequest(_trainerId:string,schoolId:string,startDate:string,endDate:string,reason:string) {
+  try {
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('Only assigned trainers can request leave.')
+    if(!startDate || !endDate || startDate>endDate || !reason.trim()) throw new Error('Enter valid dates and a reason.')
+    const {data,error}=await supabase.from('leave_requests').insert({trainer_id:profile.id,school_id:schoolId,start_date:startDate,end_date:endDate,reason:reason.trim(),status:'pending',idempotency_key:crypto.randomUUID()}).select().single()
+    if(error) throw new Error(error.message)
+    return {success:true,data}
+  } catch(e) { return {success:false,error:e instanceof Error?e.message:String(e)} }
 }
-
-export async function submitLeaveRequest(
-  trainerId: string,
-  schoolId: string,
-  startDate: string,
-  endDate: string,
-  reason: string
-): Promise<LeaveRequestResult> {
-  const supabase = createServerClient()
-
-  const idempotencyKey = `leave_${trainerId}_${startDate}_${endDate}_${Date.now()}`
-
-  const record: Partial<LeaveRequest> & { idempotency_key: string } = {
-    trainer_id: trainerId,
-    school_id: schoolId,
-    start_date: startDate,
-    end_date: endDate,
-    reason,
-    status: 'pending',
-    idempotency_key: idempotencyKey,
-  }
-
-  if (!isOnline()) {
-    await queueOfflineRecord('leave_requests', record)
-    return { success: true }
-  }
-
-  const { data, error } = await supabase.from('leave_requests').insert(record).select().single()
-
-  if (error) return { success: false, error: error.message }
-  return { success: true, data: data as LeaveRequest }
+export async function approveLeaveRequest(leaveId:string,_approverId:string,reject:boolean,rejectionReason?:string) {
+  try {
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin') throw new Error('Administrator access required.')
+    if(reject && !rejectionReason?.trim()) throw new Error('Rejection reason is required.')
+    const {data,error}=await supabase.from('leave_requests').update({status:reject?'rejected':'approved',approved_by:profile.id,approved_at:new Date().toISOString(),rejection_reason:reject?rejectionReason!.trim():null}).eq('id',leaveId).eq('status','pending').select('id').maybeSingle()
+    if(error || !data) throw new Error(error?.message || 'This request is no longer pending.')
+    return {success:true}
+  } catch(e) { return {success:false,error:e instanceof Error?e.message:String(e)} }
 }
-
-export async function approveLeaveRequest(
-  leaveId: string,
-  approverId: string,
-  reject: boolean,
-  rejectionReason?: string
-): Promise<{ success: boolean; error?: string }> {
-  // Mandatory rejection reason for rejections
-  if (reject && (!rejectionReason || rejectionReason.trim() === '')) {
-    return { success: false, error: 'Rejection reason is required.' }
-  }
-
-  const supabase = createServerClient()
-
-  const updates: Partial<LeaveRequest> = {
-    status: reject ? 'rejected' : 'approved',
-    approved_by: approverId,
-    approved_at: new Date().toISOString(),
-    rejection_reason: reject ? rejectionReason : null,
-  }
-
-  const { error } = await supabase.from('leave_requests').update(updates).eq('id', leaveId)
-
-  if (error) return { success: false, error: error.message }
-  return { success: true }
-}
-
-export async function getLeaveRequests(schoolId: string, trainerId?: string) {
-  const supabase = createServerClient()
-  let query = supabase
-    .from('leave_requests')
-    .select('*, trainer:trainer_id(full_name, role)')
-    .eq('school_id', schoolId)
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
-
-  if (trainerId) {
-    query = query.eq('trainer_id', trainerId)
-  }
-
-  const { data, error } = await query
-  return { data, error }
+export async function getLeaveRequests(schoolId?:string,trainerId?:string) {
+  const {supabase}=await getAuthenticatedStaff()
+  let q=supabase.from('leave_requests').select('*, trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name), school:schools(name)').is('deleted_at',null).order('created_at',{ascending:false})
+  if(schoolId) q=q.eq('school_id',schoolId)
+  if(trainerId) q=q.eq('trainer_id',trainerId)
+  return q
 }

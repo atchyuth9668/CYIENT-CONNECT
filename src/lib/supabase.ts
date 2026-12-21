@@ -1,21 +1,12 @@
 import { createBrowserClient } from '@supabase/ssr'
-import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ''
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''
+let browserClient: ReturnType<typeof createBrowserClient> | undefined
 
+// All browser modules share one auth client and its cookie-backed session.
 export function createSupabaseBrowserClient() {
-  if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY')
-  }
-  return createBrowserClient(supabaseUrl, supabaseAnonKey)
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !key) throw new Error('Supabase configuration is missing.')
+  if (typeof window === 'undefined') return createBrowserClient(url, key)
+  return browserClient ??= createBrowserClient(url, key)
 }
-
-export function createServerClient() {
-  if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY')
-  }
-  return createClient(supabaseUrl, supabaseAnonKey)
-}
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
