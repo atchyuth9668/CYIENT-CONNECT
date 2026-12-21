@@ -18,6 +18,7 @@ export default function SchoolsPage(){
   const [trainer,setTrainer]=useState(blankTrainer)
   const [staff,setStaff]=useState(blankStaff)
   const [showStaffForm,setShowStaffForm]=useState(false)
+  const editingLinked=!!directory.staff.find(s=>s.id===staff.id&&s.user_id)
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
   const [filter,setFilter]=useState('')
@@ -36,7 +37,7 @@ export default function SchoolsPage(){
   }catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
   async function handleStaff(e:FormEvent){e.preventDefault();setBusy(true);setNotice('');try{
     const r=await saveStaff(staff);if(!r.success)throw new Error(r.error)
-    setNotice('Staff profile saved. Create or link the login from the staff directory if needed.');setStaff({...blankStaff,school_id:staff.school_id});await load()
+    setNotice(editingLinked?'Trainer details and login email saved. The existing password remains unchanged.':'Staff profile saved. Create or link the login from the staff directory if needed.');setStaff({...blankStaff,school_id:staff.school_id});await load()
   }catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
   async function provision(id:string){setBusy(true);setNotice('');try{const r=await createTrainerLogin(id);if(!r.success)throw new Error(r.error);setNotice('Trainer login created. A password change is required on first sign-in.');await load()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
   async function link(id:string,email:string){setBusy(true);try{const r=await linkStaffLogin(id,email);if(!r.success)throw new Error(r.error);setNotice('Login linked.');await load()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
@@ -92,10 +93,10 @@ export default function SchoolsPage(){
         
         <label className="text-sm font-medium">Full name<input required className={input+' mt-1'} value={staff.full_name} onChange={e=>setStaff(s=>({...s,full_name:e.target.value}))}/></label>
         <label className="text-sm font-medium">Mobile number<input type="tel" className={input+' mt-1'} value={staff.phone} onChange={e=>setStaff(s=>({...s,phone:e.target.value}))}/></label>
-        <label className="text-sm font-medium">Login email<input type="email" className={input+' mt-1'} value={staff.email} onChange={e=>setStaff(s=>({...s,email:e.target.value}))}/></label>
+        <label className="text-sm font-medium">Login email<input type="email" required={editingLinked} className={input+' mt-1'} value={staff.email} onChange={e=>setStaff(s=>({...s,email:e.target.value}))}/></label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={staff.is_active} onChange={e=>setStaff(s=>({...s,is_active:e.target.checked}))}/> Active</label>
         <div className="flex gap-2"><button className={button} disabled={busy}>Save staff</button><button type="button" onClick={()=>setStaff(blankStaff)} className="border px-4 py-2 rounded-lg">Clear</button></div>
-        <p className="text-xs text-slate-500">For an existing trainer without a login, save their email, then choose Create login below. Use Link existing login only for an existing Authentication account.</p>
+        <p className="text-xs text-slate-500">{editingLinked?'Changing this email updates the existing login automatically. The password and training history stay unchanged.':'For an existing trainer without a login, save their email, then choose Create login below. Use Link existing login only for an existing Authentication account.'}</p>
       </form>}
     </div>
     <section className="bg-white rounded-xl border border-slate-200 p-5"><div className="flex flex-wrap justify-between items-center gap-3 mb-4"><h2 className="font-semibold text-lg">School directory ({directory.schools.length})</h2><input placeholder="Search schools" aria-label="Search schools" className="border rounded-lg p-2" value={filter} onChange={e=>setFilter(e.target.value)}/></div>

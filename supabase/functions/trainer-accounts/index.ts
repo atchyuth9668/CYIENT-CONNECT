@@ -59,6 +59,80 @@ Deno.serve(async req => {
     const { data: ready, error: readyError } = await caller.rpc('staff_session_ready')
     if (readyError || !ready) return json({ error: 'Sign in again.' }, 403)
 
+    if (body.action === 'update_trainer') {
+      const input = body.trainer
+      if (typeof body.profileId !== 'string' || !uuid.test(body.profileId) || !input ||
+          typeof input.is_active !== 'boolean' ||
+          (input.school_id !== null && (typeof input.school_id !== 'string' || !uuid.test(input.school_id))))
+        return json({error:'Enter valid trainer details.'},400)
+      const name = text(input.full_name), email = cleanEmail(input.email), phone = text(input.phone)
+      if (!name || name.length>150 || (email && (!emailPattern.test(email) || email.length>254)) ||
+          (phone && (!/^\+?[0-9 ()-]{7,25}$/.test(phone) || !/^\d{7,15}$/.test(phone.replace(/[^0-9]/g,'')))))
+        return json({error:'Enter a valid trainer name, email and mobile number.'},400)
+
+      // Resolve the linked Auth identity only from the verified staff record.
+      const profileQuery = () => caller.from('staff_profiles').select('id,user_id,role,email,full_name,updated_at')
+        .eq('id',body.profileId).eq('role','trainer').is('deleted_at',null).maybeSingle()
+      const {data:profile,error:profileError} = await profileQuery()
+      if (profileError || !profile) return json({error:'Trainer profile not found.'},404)
+      if (profile.user_id && !email) return json({error:'A linked trainer must have a valid login email.'},400)
+      if (input.school_id) {
+        const {data:school,error} = await caller.from('schools').select('id').eq('id',input.school_id).is('deleted_at',null).maybeSingle()
+        if(error || !school) return json({error:'Select a school that has not been deleted.'},400)
+      }
+      if (email) {
+        const {data:duplicates,error} = await caller.from('staff_profiles').select('id,email').ilike('email',email)
+        if(error) return json({error:'Could not check the login email. Please retry.'},400)
+        if(duplicates?.some(p=>p.id!==profile.id && cleanEmail(p.email)===email))
+          return json({error:'This email already belongs to another staff profile.'},409)
+      }
+
+      let previousEmail: string | null = null
+      let authEmailChanged = false
+      if (profile.user_id) {
+        const {data,error} = await admin.auth.admin.getUserById(profile.user_id)
+        if(error || !data.user || !data.user.email)
+          return json({error:'The linked login could not be found. Contact the administrator.'},400)
+        previousEmail=cleanEmail(data.user.email)
+        if(previousEmail!==email){
+          // Official Auth admin API updates the identity email as well as auth.users.
+          // Do not provide a password or app_metadata: preserve both the password
+          // and any mandatory first-login password-change state.
+          const {data:updated,error:updateError}=await admin.auth.admin.updateUserById(profile.user_id,{email,email_confirm:true})
+          if(updateError || cleanEmail(updated?.user?.email)!==email){
+            const duplicate=updateError?.code==='email_exists'||updateError?.code==='user_already_exists'||/already.*(register|exist)|registered/i.test(updateError?.message||'')
+            return json({error:duplicate?'This login email is already used by another account. No trainer details were changed.':updateError?.message||'Could not update the login email. Retry saving the trainer.'},duplicate?409:400)
+          }
+          authEmailChanged=true
+        }
+      }
+
+      const fields={full_name:name,email:email||null,phone:phone||null,school_id:input.school_id,is_active:input.is_active}
+      let write=caller.from('staff_profiles').update(fields).eq('id',profile.id).eq('role','trainer')
+        .eq('updated_at',profile.updated_at).is('deleted_at',null)
+      write=profile.user_id?write.eq('user_id',profile.user_id):write.is('user_id',null)
+      const {data:saved,error:saveError}=await write.select('id').maybeSingle()
+      if(saveError || !saved){
+        if(authEmailChanged && profile.user_id && previousEmail){
+          // Compensate a definite profile failure only when the row is unchanged
+          // and still disagrees with the desired Auth email. Never undo a
+          // concurrent edit or a successful repair of an existing mismatch.
+          const {data:current,error:readError}=await profileQuery()
+          if(!readError && current && current.user_id===profile.user_id &&
+             current.updated_at===profile.updated_at && cleanEmail(current.email)!==email){
+            const {data:identity,error:identityError}=await admin.auth.admin.getUserById(profile.user_id)
+            if(!identityError && cleanEmail(identity?.user?.email)===email){
+              const {error:rollbackError}=await admin.auth.admin.updateUserById(profile.user_id,{email:previousEmail,email_confirm:true})
+              if(rollbackError)return json({error:'Login email updated but trainer details could not be saved. Reload the trainer and save the intended email again.'},409)
+            }
+          }
+          return json({error:'Trainer details could not be saved. Reload the trainer and save the intended email again to synchronize the login.'},409)
+        }
+        return json({error:saveError?.message||'Trainer details changed while editing. Reload and try again.'},409)
+      }
+      return json({success:true,id:saved.id})
+    }
+
     let trainer: Record<string, unknown>, args: Record<string, unknown> = {}
     let rpc: string | null = null
     let target: string | null = null

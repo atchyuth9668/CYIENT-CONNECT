@@ -64,3 +64,5 @@ node tests/db-smoke.mjs
 ```
 
 This exercises the baseline plus the migration twice, role isolation, denied anonymous table access and TRUNCATE privileges, geofence/duplicate check-in and checkout, attendance updates, leave approval, issue transitions and audit records against an in-memory PostgreSQL engine with minimal Auth/Storage stubs. It does not replace a real Supabase integration test.
+
+**Trainer email changes:** Editing an existing trainer updates the linked Supabase Auth login through the administrator-only `trainer-accounts` Edge Function. The same identity, existing password, password-change requirement and training history are retained. Previously mismatched emails can be repaired by saving the trainer again. Use Replace trainer rather than editing a profile when the person changes.
