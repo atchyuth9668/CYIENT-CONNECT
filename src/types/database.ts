@@ -195,3 +195,15 @@ export interface Database {
     }
   }
 }
+
+export interface TrainerAssignment {
+  id: string
+  school_id: string
+  trainer_id: string
+  started_on: string
+  ended_on: string | null
+  start_source: 'recorded' | 'confirmed' | 'legacy_profile' | 'legacy_activity'
+  end_reason: string | null
+  notes: string | null
+  trainer: { id: string; full_name: string; phone: string | null; email: string | null; is_active: boolean; deleted_at: string | null; school_id: string | null }
+}

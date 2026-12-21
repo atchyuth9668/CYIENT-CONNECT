@@ -8,9 +8,10 @@ Next.js App Router application using Supabase Authentication, PostgreSQL row-lev
 2. In the SQL editor of the correct Supabase project, review and apply `supabase/migrations/20261221_functionality_repair.sql` once. It is transactional and can be rerun; it changes access policies, adds the Maps URL column, establishes least-privilege Data API grants and private authorization helpers, controlled issue transitions, repairs audit logging and creates a private issue-photo bucket. It does not erase school, trainer, student or attendance records. Test in a database branch/staging copy first if possible.
 3. Apply the additional `supabase/migrations/20261221_school_trainer_creation.sql` migration after the functionality repair. It creates an admin-only atomic school/trainer operation.
 4. Apply `supabase/migrations/20261221_independent_school_staff_deletion.sql` after the school/trainer migration. It adds independent, reversible admin deletion operations.
-5. Verify that the intended administrator already exists under Authentication → Users and has an active `staff_profiles` row with `role='admin'` and the exact matching `user_id`. If absent, an authorized database administrator must explicitly create that profile using the verified Auth UUID. Never grant an admin role based on a client-supplied email or password.
-6. In Vercel (and an uncommitted local `.env.local`), configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. No service-role key is required. Do not add credentials to this public repository.
-7. Install the original locked dependencies (`npm ci`), then `npm run build` and `npm run start`. Deploy the reviewed commit from the appropriate Vercel branch only after the database migration is ready.
+5. Apply `supabase/migrations/20261221_trainer_assignment_history.sql` after the deletion migration. It creates read-only admin assignment history, tracks normal staff changes, adds the atomic replacement/transfer operation, and retains staff profiles when Auth identities are deleted. Existing profile and historical activity dates are labelled as estimates, not confirmed joining dates.
+6. Verify that the intended administrator already exists under Authentication → Users and has an active `staff_profiles` row with `role='admin'` and the exact matching `user_id`. If absent, an authorized database administrator must explicitly create that profile using the verified Auth UUID. Never grant an admin role based on a client-supplied email or password.
+7. In Vercel (and an uncommitted local `.env.local`), configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. No service-role key is required. Do not add credentials to this public repository.
+8. Install the original locked dependencies (`npm ci`), then `npm run build` and `npm run start`. Deploy the reviewed commit from the appropriate Vercel branch only after the database migration is ready.
 
 ## Workflows
 
@@ -18,7 +19,8 @@ Next.js App Router application using Supabase Authentication, PostgreSQL row-lev
 - Trainers: assigned school attendance, GPS check-in/check-out, class roster, daily student attendance, leave requests, issue reports.
 - Service providers: assigned-school issue review, before/after evidence, inspection and resolution.
 - Issue approval: reported → inspected → resolved → pending trainer review (legacy DB status `pending_teacher_approval`) → pending admin approval → approved. Rejection requires a reason. Admin can act as an override. State changes and history are atomic.
-- Reports: monthly school-specific PDF and Excel exports containing all four datasets, with India time-zone month boundaries.
+- Trainer history: use View school for all-time school records and current/former trainer assignments; use Replace trainer to create a distinct profile or transfer an existing one with confirmed effective dates. Ordinary school changes, deactivation and archive also close/open assignments automatically. Actual replacements must have dates on or before today; future-dated changes are not scheduled.
+- Reports: monthly or yearly school-specific PDF and Excel exports containing assignment history and all four datasets, with India time-zone date boundaries and optional current/former trainer filtering. Student attendance is attributed to the staff member who marked it.
 - School and staff have separate Delete actions. Deleting a school archives it and unassigns its current staff without deleting them. Deleting a staff profile disables app access without removing their school or historical records. Deleted records can be restored inactive; edit and activate as appropriate. Archived schools remain selectable in monthly reports. Student records are retained using inactive status. The application requires an online connection to save records. The legacy IndexedDB sync was disabled because it could report success without a database write. Any legacy queued records should be reconciled separately rather than silently replayed.
 - Create new auth users in Supabase Authentication first, then link the existing email from Schools & staff. The app never exposes a service role key. Location accuracy is a heuristic, not proof against browser GPS spoofing.
 
@@ -43,7 +45,8 @@ Use the following staging smoke-test checklist with test accounts and test data:
 6. Submit issue with private JPG/PNG/WebP image, inspect, resolve with after photo, submit for review, approve trainer review and admin approval; verify history and private-photo access. Confirm unauthorized transitions fail.
 7. Generate PDF/Excel for a selected month, including last-day records, absent/late statuses and multiple pages; inspect actual files.
 8. Test separate school/staff deletion on staging records, confirm preserved history, verify staff can be reassigned and deleted accounts cannot access the app, then restore records inactive.
-9. Sign out. Verify signed-out users cannot read records or call mutation actions.
+9. Replace a staging trainer with a new profile and transfer an existing trainer; verify the previous name, attendance and assignments survive, verify history read-only and archived records.
+10. Sign out. Verify signed-out users cannot read records or call mutation actions.
 
 The full original acceptance specification was not available during the repair. Confirm feature coverage against that specification before treating the project as complete.
 

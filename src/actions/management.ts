@@ -54,10 +54,10 @@ export async function saveStaff(input:{id?:string;school_id:string;full_name:str
     const {supabase,profile}=await getAuthenticatedStaff()
     if(profile.role!=='admin') throw new Error('Administrator access required.')
     const {id,...row}=input
-    if(!row.full_name.trim() || !row.school_id || !['trainer','service_provider'].includes(row.role)) throw new Error('Choose a school and enter the staff name.')
-    const {data:school,error:schoolError}=await supabase.from('schools').select('id').eq('id',row.school_id).is('deleted_at',null).maybeSingle()
-    if(schoolError||!school)throw new Error('Select a school that has not been deleted.')
-    const fields={school_id:row.school_id,role:row.role,is_active:row.is_active,full_name:row.full_name.trim(),email:row.email.trim()||null,phone:row.phone.trim()||null}
+    if(!row.full_name.trim() || (!id&&!row.school_id) || !['trainer','service_provider'].includes(row.role)) throw new Error('Choose a school and enter the staff name.')
+    if(row.school_id){const {data:school,error:schoolError}=await supabase.from('schools').select('id').eq('id',row.school_id).is('deleted_at',null).maybeSingle()
+      if(schoolError||!school)throw new Error('Select a school that has not been deleted.')}
+    const fields={school_id:row.school_id||null,role:row.role,is_active:row.is_active,full_name:row.full_name.trim(),email:row.email.trim()||null,phone:row.phone.trim()||null}
     const query=id?supabase.from('staff_profiles').update(fields).eq('id',id).neq('role','admin').is('deleted_at',null):supabase.from('staff_profiles').insert(fields)
     const {data,error}=await query.select('id').single()
     if(error) throw new Error(error.message)

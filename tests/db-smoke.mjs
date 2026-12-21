@@ -37,7 +37,9 @@ try {
  for(const [name,id] of Object.entries(ids).filter(([k])=>k.endsWith('User')))await q('insert into auth.users(id,email) values($1,$2)',[id,name+'@example.test'])
  await q("insert into schools(id,name,code,latitude,longitude) values($1,'Test A','A',17.7,83.3),($2,'Test B','B',18,84)",[ids.school,ids.school2])
  for(const [role,p,u,school] of [['admin',ids.admin,ids.adminUser,null],['trainer',ids.trainer,ids.trainerUser,ids.school],['service_provider',ids.service,ids.serviceUser,ids.school],['trainer',ids.outsider,ids.outsiderUser,ids.school2]])await q('insert into staff_profiles(id,user_id,school_id,role,full_name) values($1,$2,$3,$4,$4)',[p,u,school,role])
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261221_trainer_assignment_history.sql',base),'utf8'))
  await user(ids.adminUser);assert.equal((await q('select id from staff_profiles')).length,4);assert.equal((await q('select id from schools')).length,2)
+ assert.equal((await q('select count(*)::int as n from trainer_assignments where ended_on is null'))[0].n,2)
  const mapSchool={name:'Atomic School',code:'ATOMIC',city:'Test city',maps_url:'https://maps.google.com/?q=17.71,83.31',latitude:17.71,longitude:83.31,geofence_radius_meters:100,is_active:true}
  const mapTrainer={full_name:'Atomic Trainer',phone:'9000000000',email:'trainer@example.test'}
  const created=(await q('select create_school_with_trainer($1::jsonb,$2::jsonb) as id',[JSON.stringify(mapSchool),JSON.stringify(mapTrainer)]))[0].id
@@ -64,6 +66,24 @@ try {
  await user(ids.adminUser);await q("select transition_issue($1,'approved')",[issue]);assert.equal((await q('select status from issue_reports where id=$1',[issue]))[0].status,'approved')
  assert.equal((await q('select id from issue_approval_history where issue_report_id=$1',[issue])).length,5)
  assert.equal((await q("update leave_requests set status='approved',approved_by=$1 where id=$2 returning id",[ids.admin,leave])).length,1)
+ // Replacement creates a different identity, preserving the old attendance and assignment.
+ const today=(await q("select (now() at time zone 'Asia/Kolkata')::date::text as day"))[0].day
+ const replacement=(await q('select replace_school_trainer($1,$2,null,$3::jsonb,$4::date,$4::date,$5,false) as id',[ids.school,ids.trainer,JSON.stringify({full_name:'Replacement Trainer',phone:'9000000001',email:'replacement@example.test'}),today,'Trainer replacement']))[0].id
+ assert.notEqual(replacement,ids.trainer)
+ const oldHistory=(await q('select ended_on::text,end_reason from trainer_assignments where trainer_id=$1 and school_id=$2',[ids.trainer,ids.school]))[0]
+ assert.equal(oldHistory.ended_on,today);assert.equal(oldHistory.end_reason,'replaced')
+ assert.equal((await q('select full_name from staff_profiles where id=$1',[ids.trainer]))[0].full_name,'trainer')
+ assert.equal((await q('select count(*)::int as n from trainer_attendance where trainer_id=$1',[ids.trainer]))[0].n,1)
+ assert.equal((await q('select count(*)::int as n from trainer_assignments where trainer_id=$1 and school_id=$2 and ended_on is null',[replacement,ids.school]))[0].n,1)
+ // Existing trainer transfers keep the same profile, and close/reopen distinct periods.
+ const atomicTrainer=(await q('select id from staff_profiles where school_id=$1',[created]))[0].id
+ const existingReplacement=(await q('select replace_school_trainer($1,$2,$3,null,$4::date,$4::date,$5,true) as id',[ids.school,replacement,atomicTrainer,today,'Existing trainer transfer']))[0].id
+ assert.equal(existingReplacement,atomicTrainer)
+ assert.equal((await q('select end_reason from trainer_assignments where trainer_id=$1 and school_id=$2',[atomicTrainer,created]))[0].end_reason,'transferred')
+ assert.equal((await q('select is_active from staff_profiles where id=$1',[replacement]))[0].is_active,false)
+ await user(ids.outsiderUser);assert.equal((await q('select id from trainer_assignments')).length,0)
+ await assert.rejects(()=>q('select replace_school_trainer($1,$2,null,$3::jsonb,$4::date,$4::date,$5,false)',[ids.school,atomicTrainer,JSON.stringify(mapTrainer),today,'Unauthorized']),/Administrator access required/)
+ await user(ids.adminUser)
  // Staff deletion must not remove the school, records or linked auth identity.
  await assert.rejects(()=>q('select archive_staff($1)',[ids.admin]),/protected/)
  await q('select archive_staff($1)',[ids.trainer])
@@ -86,6 +106,6 @@ try {
  await q('update staff_profiles set deleted_at=null,is_active=false where id=$1',[ids.trainer])
  assert.equal((await q('select is_active from staff_profiles where id=$1',[ids.trainer]))[0].is_active,false)
  await exec('reset role');assert.ok((await q('select count(*)::int as n from audit_log'))[0].n>10)
- console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, independent reversible deletion, retained history and audit.')
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}
