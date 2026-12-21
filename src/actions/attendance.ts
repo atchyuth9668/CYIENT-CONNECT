@@ -1,47 +1,79 @@
 'use server'
 
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
-import { checkGeofence, isMockLocationSuspected } from '@/lib/geofence'
+import type { CheckInPosition, CheckInResult, TrainerAttendanceWorkspace } from '@/lib/trainer-check-in'
+import { evaluateCheckInPosition } from '@/lib/geofence'
 import type { TrainerAttendance } from '@/types/database'
 
-export interface CheckInResult {
-  success: boolean
-  error?: string
-  record?: TrainerAttendance
-  withinGeofence?: boolean
-  distanceMeters?: number
-}
 const indiaDay = (date = new Date()) => date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const dayStart = (day: string) => new Date(day + 'T00:00:00+05:30').toISOString()
 const dayEnd = (day: string) => new Date(new Date(dayStart(day)).getTime() + 86400000).toISOString()
 const err = (e: unknown) => e instanceof Error ? e.message : String(e)
 
-export async function checkInTrainer(schoolId: string, _trainerId: string, _userRole: string, latitude: number | null, longitude: number | null, accuracyMeters: number | null = null, isMockLocation = false, gpsPermissionDenied = false): Promise<CheckInResult> {
+export async function getTrainerAttendanceWorkspace(): Promise<TrainerAttendanceWorkspace> {
+  const { supabase, profile } = await getAuthenticatedStaff()
+  if (profile.role !== 'trainer') throw new Error('Trainer access required.')
+  const day = indiaDay()
+  if (!profile.school_id) return { school: null, day, record: null, history: [] }
+  const { data: school, error: schoolError } = await supabase.from('schools')
+    .select('id,name,geofence_radius_meters').eq('id', profile.school_id).eq('is_active', true).is('deleted_at', null).maybeSingle()
+  if (schoolError) throw new Error('Unable to load your assigned school.')
+  if (!school) return { school: null, day, record: null, history: [] }
+  const [current, recent] = await Promise.all([
+    supabase.from('trainer_attendance').select('*').eq('trainer_id', profile.id).eq('school_id', school.id)
+      .gte('check_in_time', dayStart(day)).lt('check_in_time', dayEnd(day)).order('check_in_time', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('trainer_attendance').select('*').eq('trainer_id', profile.id).eq('school_id', school.id)
+      .order('created_at', { ascending: false }).limit(30),
+  ])
+  if (current.error || recent.error) throw new Error('Unable to load your attendance records.')
+  return { school, day, record: current.data as TrainerAttendance | null, history: (recent.data || []) as TrainerAttendance[] }
+}
+
+export async function checkInTrainer(schoolId: string, position: CheckInPosition | null): Promise<CheckInResult> {
   try {
     const { supabase, profile } = await getAuthenticatedStaff()
-    if (profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('You cannot check in to this school.')
-    const { data: school, error: schoolError } = await supabase.from('schools').select('*').eq('id', schoolId).eq('is_active', true).is('deleted_at', null).single()
-    if (schoolError || !school) throw new Error('Choose an active school.')
-    const hasLocation = latitude !== null && longitude !== null && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
-    if (!hasLocation || gpsPermissionDenied) throw new Error('Allow location access to check in.')
-    const geofence = hasLocation ? checkGeofence(latitude!, longitude!, school.latitude, school.longitude, school.geofence_radius_meters) : null
-    const mockSuspected = isMockLocationSuspected(accuracyMeters, isMockLocation)
-    if (mockSuspected || !geofence?.withinGeofence) throw new Error(mockSuspected ? 'Location accuracy is insufficient. Try again outdoors.' : 'You are outside the allowed school radius.')
+    if (profile.role !== 'trainer' || profile.school_id !== schoolId) return { success: false, code: 'not_authorized' }
+    const { data: school, error: schoolError } = await supabase.from('schools')
+      .select('id,latitude,longitude,geofence_radius_meters').eq('id', schoolId).eq('is_active', true).is('deleted_at', null).maybeSingle()
+    if (schoolError) return { success: false, code: 'unconfirmed' }
+    if (!school) return { success: false, code: 'school_unavailable' }
     const day = indiaDay()
-    const { data: existing, error: existingError } = await supabase.from('trainer_attendance').select('*')
-      .eq('trainer_id', profile.id).eq('school_id', schoolId).gte('check_in_time', dayStart(day)).lt('check_in_time', dayEnd(day)).order('check_in_time', {ascending:false}).limit(1).maybeSingle()
-    if (existingError) throw new Error(existingError.message)
-    if (existing) return { success: true, record: existing as TrainerAttendance }
+    const findToday = (date: string) => supabase.from('trainer_attendance').select('*')
+      .eq('trainer_id', profile.id).eq('school_id', schoolId).gte('check_in_time', dayStart(date)).lt('check_in_time', dayEnd(date))
+      .order('check_in_time', { ascending: false }).limit(1).maybeSingle()
+    const { data: existing, error: existingError } = await findToday(day)
+    if (existingError) return { success: false, code: 'unconfirmed' }
+    if (existing) return { success: true, record: existing as TrainerAttendance, alreadyRecorded: true }
+    const verification = evaluateCheckInPosition(position, school)
+    if (!verification.success) return verification
+    const { metrics } = verification
+    // The caller's identity and the school radius are derived exclusively from
+    // the authenticated session/database. GPS is requested freshly on every tap.
     const { data, error } = await supabase.from('trainer_attendance').insert({
       trainer_id: profile.id, school_id: schoolId, check_in_time: new Date().toISOString(), status: 'present',
-      check_in_latitude: hasLocation ? latitude : null, check_in_longitude: hasLocation ? longitude : null,
-      check_in_distance_meters: geofence?.distanceMeters ?? null, geofence_violation: geofence?.violation ?? false,
-      gps_permission_denied: gpsPermissionDenied, mock_location_suspected: mockSuspected, gps_accuracy_meters: accuracyMeters,
-      is_mock_location: isMockLocation, idempotency_key: `checkin_${profile.id}_${schoolId}_${day}`,
+      check_in_latitude: position!.latitude, check_in_longitude: position!.longitude,
+      check_in_distance_meters: metrics.distanceMeters, geofence_violation: false,
+      gps_permission_denied: false, mock_location_suspected: false, gps_accuracy_meters: metrics.accuracyMeters,
+      is_mock_location: false, idempotency_key: `checkin_${profile.id}_${schoolId}_${day}`,
     }).select().single()
-    if (error) throw new Error(error.message)
-    return { success: true, record: data as TrainerAttendance, withinGeofence: geofence?.withinGeofence, distanceMeters: geofence?.distanceMeters }
-  } catch (e) { return { success: false, error: err(e) } }
+    if (error) {
+      // A second browser/tab may already have completed today's check-in.
+      if (error.code === '23505' || /already checked in today/i.test(error.message)) {
+        const retry = await findToday(indiaDay())
+        if (!retry.error && retry.data) return { success: true, record: retry.data as TrainerAttendance, alreadyRecorded: true }
+      }
+      // The DB independently re-checks the current geofence; never report
+      // a successful check-in unless a database record was actually returned.
+      if (/outside school geofence/i.test(error.message)) return { success: false, code: 'outside_region' }
+      if (/valid location near the assigned school/i.test(error.message)) return { success: false, code: 'inaccurate_location' }
+      if (/active school required/i.test(error.message)) return { success: false, code: 'school_unavailable' }
+      return { success: false, code: 'unconfirmed' }
+    }
+    if (!data) return { success: false, code: 'unconfirmed' }
+    return { success: true, record: data as TrainerAttendance, alreadyRecorded: false, metrics: { ...metrics, distanceMeters: data.check_in_distance_meters ?? metrics.distanceMeters } }
+  } catch {
+    return { success: false, code: 'unconfirmed' }
+  }
 }
 
 export async function checkOutTrainer(attendanceId: string) {
