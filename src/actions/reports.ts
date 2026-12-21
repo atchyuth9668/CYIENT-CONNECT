@@ -1,6 +1,14 @@
 'use server'
 import {getAuthenticatedStaff} from '@/lib/server-supabase'
 
+export async function getReportSchools(){
+ const {supabase,profile}=await getAuthenticatedStaff()
+ if(profile.role!=='admin')throw new Error('Administrator access required.')
+ const {data,error}=await supabase.from('schools').select('id,name,is_active,deleted_at').order('name')
+ if(error)throw new Error(error.message)
+ return (data||[]).map(s=>({id:s.id,name:s.name+(s.deleted_at?' (Deleted)':!s.is_active?' (Inactive)':'')}))
+}
+
 export async function getMonthlyReportData(schoolId:string,month:number,year:number){
  const {supabase,profile}=await getAuthenticatedStaff()
  if(profile.role!=='admin')throw new Error('Administrator access required.')
@@ -19,7 +27,7 @@ export async function getMonthlyReportData(schoolId:string,month:number,year:num
    }
  }
  const [schoolRes,trainerAttendance,studentAttendance,leaveRequests,issueReports]=await Promise.all([
-   supabase.from('schools').select('*').eq('id',schoolId).is('deleted_at',null).single(),
+   supabase.from('schools').select('*').eq('id',schoolId).single(),
    pages(()=>supabase.from('trainer_attendance').select('*,trainer:staff_profiles!trainer_attendance_trainer_id_fkey(full_name)').eq('school_id',schoolId).gte('check_in_time',start).lt('check_in_time',end)),
    pages(()=>supabase.from('student_attendance').select('*,student:students(full_name,roll_number),class:classes(name)').eq('school_id',schoolId).gte('attendance_date',first).lt('attendance_date',next)),
    pages(()=>supabase.from('leave_requests').select('*,trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name)').eq('school_id',schoolId).lt('start_date',next).gte('end_date',first).is('deleted_at',null)),

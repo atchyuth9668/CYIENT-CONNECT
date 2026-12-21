@@ -7,9 +7,10 @@ Next.js App Router application using Supabase Authentication, PostgreSQL row-lev
 1. Back up the current Supabase database. On a **new** project only, run `supabase/schema.sql` first. On an existing project, do NOT rerun that baseline schema or sample seed.
 2. In the SQL editor of the correct Supabase project, review and apply `supabase/migrations/20261221_functionality_repair.sql` once. It is transactional and can be rerun; it changes access policies, adds the Maps URL column, establishes least-privilege Data API grants and private authorization helpers, controlled issue transitions, repairs audit logging and creates a private issue-photo bucket. It does not erase school, trainer, student or attendance records. Test in a database branch/staging copy first if possible.
 3. Apply the additional `supabase/migrations/20261221_school_trainer_creation.sql` migration after the functionality repair. It creates an admin-only atomic school/trainer operation.
-4. Verify that the intended administrator already exists under Authentication → Users and has an active `staff_profiles` row with `role='admin'` and the exact matching `user_id`. If absent, an authorized database administrator must explicitly create that profile using the verified Auth UUID. Never grant an admin role based on a client-supplied email or password.
-5. In Vercel (and an uncommitted local `.env.local`), configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. No service-role key is required. Do not add credentials to this public repository.
-6. Install the original locked dependencies (`npm ci`), then `npm run build` and `npm run start`. Deploy the reviewed commit from the appropriate Vercel branch only after the database migration is ready.
+4. Apply `supabase/migrations/20261221_independent_school_staff_deletion.sql` after the school/trainer migration. It adds independent, reversible admin deletion operations.
+5. Verify that the intended administrator already exists under Authentication → Users and has an active `staff_profiles` row with `role='admin'` and the exact matching `user_id`. If absent, an authorized database administrator must explicitly create that profile using the verified Auth UUID. Never grant an admin role based on a client-supplied email or password.
+6. In Vercel (and an uncommitted local `.env.local`), configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. No service-role key is required. Do not add credentials to this public repository.
+7. Install the original locked dependencies (`npm ci`), then `npm run build` and `npm run start`. Deploy the reviewed commit from the appropriate Vercel branch only after the database migration is ready.
 
 ## Workflows
 
@@ -18,7 +19,7 @@ Next.js App Router application using Supabase Authentication, PostgreSQL row-lev
 - Service providers: assigned-school issue review, before/after evidence, inspection and resolution.
 - Issue approval: reported → inspected → resolved → pending trainer review (legacy DB status `pending_teacher_approval`) → pending admin approval → approved. Rejection requires a reason. Admin can act as an override. State changes and history are atomic.
 - Reports: monthly school-specific PDF and Excel exports containing all four datasets, with India time-zone month boundaries.
-- School/staff/student records are retained; use inactive status rather than permanent deletion. The application requires an online connection to save records. The legacy IndexedDB sync was disabled because it could report success without a database write. Any legacy queued records should be reconciled separately rather than silently replayed.
+- School and staff have separate Delete actions. Deleting a school archives it and unassigns its current staff without deleting them. Deleting a staff profile disables app access without removing their school or historical records. Deleted records can be restored inactive; edit and activate as appropriate. Archived schools remain selectable in monthly reports. Student records are retained using inactive status. The application requires an online connection to save records. The legacy IndexedDB sync was disabled because it could report success without a database write. Any legacy queued records should be reconciled separately rather than silently replayed.
 - Create new auth users in Supabase Authentication first, then link the existing email from Schools & staff. The app never exposes a service role key. Location accuracy is a heuristic, not proof against browser GPS spoofing.
 
 Google Maps links must identify a map location with usable coordinates. Short Google share URLs are expanded through restricted HTTPS redirects; if a link has no resolvable coordinates (e.g. a name-only link), use the full URL of the exact map pin. Coordinates are not guessed, so GPS attendance remains meaningful. The initial trainer profile is stored with the school; a login must still be linked to a verified Auth account.
@@ -41,7 +42,8 @@ Use the following staging smoke-test checklist with test accounts and test data:
 5. Submit leave with valid dates; approve/reject with appropriate role, check persisted status and mandatory reason.
 6. Submit issue with private JPG/PNG/WebP image, inspect, resolve with after photo, submit for review, approve trainer review and admin approval; verify history and private-photo access. Confirm unauthorized transitions fail.
 7. Generate PDF/Excel for a selected month, including last-day records, absent/late statuses and multiple pages; inspect actual files.
-8. Sign out. Verify signed-out users cannot read records or call mutation actions.
+8. Test separate school/staff deletion on staging records, confirm preserved history, verify staff can be reassigned and deleted accounts cannot access the app, then restore records inactive.
+9. Sign out. Verify signed-out users cannot read records or call mutation actions.
 
 The full original acceptance specification was not available during the repair. Confirm feature coverage against that specification before treating the project as complete.
 

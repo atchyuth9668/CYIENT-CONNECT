@@ -7,11 +7,11 @@ export async function getDirectory() {
   const {supabase,profile}=await getAuthenticatedStaff()
   if(profile.role!=='admin') throw new Error('Administrator access required.')
   const [schools,staff]=await Promise.all([
-    supabase.from('schools').select('*').is('deleted_at',null).order('name'),
-    supabase.from('staff_profiles').select('*').is('deleted_at',null).neq('role','admin').order('full_name'),
+    supabase.from('schools').select('*').order('name'),
+    supabase.from('staff_profiles').select('*').neq('role','admin').order('full_name'),
   ])
   if(schools.error || staff.error) throw new Error(schools.error?.message || staff.error!.message)
-  return {schools:schools.data||[],staff:staff.data||[]}
+  return {schools:(schools.data||[]).filter(s=>!s.deleted_at),staff:(staff.data||[]).filter(s=>!s.deleted_at),deletedSchools:(schools.data||[]).filter(s=>s.deleted_at),deletedStaff:(staff.data||[]).filter(s=>s.deleted_at)}
 }
 
 type SchoolInput={id?:string;name:string;code:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
@@ -55,11 +55,48 @@ export async function saveStaff(input:{id?:string;school_id:string;full_name:str
     if(profile.role!=='admin') throw new Error('Administrator access required.')
     const {id,...row}=input
     if(!row.full_name.trim() || !row.school_id || !['trainer','service_provider'].includes(row.role)) throw new Error('Choose a school and enter the staff name.')
+    const {data:school,error:schoolError}=await supabase.from('schools').select('id').eq('id',row.school_id).is('deleted_at',null).maybeSingle()
+    if(schoolError||!school)throw new Error('Select a school that has not been deleted.')
     const fields={school_id:row.school_id,role:row.role,is_active:row.is_active,full_name:row.full_name.trim(),email:row.email.trim()||null,phone:row.phone.trim()||null}
-    const query=id?supabase.from('staff_profiles').update(fields).eq('id',id).neq('role','admin'):supabase.from('staff_profiles').insert(fields)
+    const query=id?supabase.from('staff_profiles').update(fields).eq('id',id).neq('role','admin').is('deleted_at',null):supabase.from('staff_profiles').insert(fields)
     const {data,error}=await query.select('id').single()
     if(error) throw new Error(error.message)
     return {success:true,id:data.id}
+  }catch(e){return {success:false,error:message(e)}}
+}
+export async function deleteSchool(id:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin')throw new Error('Administrator access required.')
+    const {error}=await supabase.rpc('archive_school',{target_id:id})
+    if(error)throw new Error(error.message)
+    return {success:true}
+  }catch(e){return {success:false,error:message(e)}}
+}
+export async function deleteStaff(id:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin')throw new Error('Administrator access required.')
+    const {error}=await supabase.rpc('archive_staff',{target_id:id})
+    if(error)throw new Error(error.message)
+    return {success:true}
+  }catch(e){return {success:false,error:message(e)}}
+}
+export async function restoreDeleted(kind:'school'|'staff',id:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin')throw new Error('Administrator access required.')
+    if(kind!=='school'&&kind!=='staff')throw new Error('Invalid record type.')
+    // Keep restored records inactive so restoration never silently re-enables login or attendance.
+    const changes={deleted_at:null,is_active:false}
+    if(kind==='school'){
+      const {data,error}=await supabase.from('schools').update(changes).eq('id',id).not('deleted_at','is',null).select('id').maybeSingle()
+      if(error||!data)throw new Error(error?.message||'Deleted school not found.')
+    }else{
+      const {data,error}=await supabase.from('staff_profiles').update(changes).eq('id',id).neq('role','admin').not('deleted_at','is',null).select('id').maybeSingle()
+      if(error||!data)throw new Error(error?.message||'Deleted staff not found.')
+    }
+    return {success:true}
   }catch(e){return {success:false,error:message(e)}}
 }
 export async function linkStaffLogin(id:string,email:string){

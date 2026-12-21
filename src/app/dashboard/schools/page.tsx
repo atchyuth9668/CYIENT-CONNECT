@@ -1,7 +1,7 @@
 'use client'
-import {useEffect,useState, type FormEvent} from 'react'
+import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {useStaff} from '@/components/staff-context'
-import {getDirectory,saveSchool,saveStaff,linkStaffLogin} from '@/actions/management'
+import {getDirectory,saveSchool,saveStaff,linkStaffLogin,deleteSchool,deleteStaff,restoreDeleted} from '@/actions/management'
 
 const input='w-full border border-slate-300 rounded-lg p-2.5 text-sm'
 const button='bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium disabled:opacity-50'
@@ -10,7 +10,7 @@ const blankTrainer={full_name:'',phone:'',email:''}
 const blankStaff={id:undefined as string|undefined,school_id:'',full_name:'',phone:'',email:'',role:'trainer' as 'trainer'|'service_provider',is_active:true}
 export default function SchoolsPage(){
   const profile=useStaff()
-  const [directory,setDirectory]=useState<{schools:any[];staff:any[]}>({schools:[],staff:[]})
+  const [directory,setDirectory]=useState<{schools:any[];staff:any[];deletedSchools:any[];deletedStaff:any[]}>({schools:[],staff:[],deletedSchools:[],deletedStaff:[]})
   const [school,setSchool]=useState(blankSchool)
   const [trainer,setTrainer]=useState(blankTrainer)
   const [staff,setStaff]=useState(blankStaff)
@@ -18,6 +18,9 @@ export default function SchoolsPage(){
   const [busy,setBusy]=useState(false)
   const [notice,setNotice]=useState('')
   const [filter,setFilter]=useState('')
+  const [target,setTarget]=useState<{kind:'school'|'staff';id:string;name:string}|null>(null)
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{if(target&&dialog.current&&!dialog.current.open)dialog.current.showModal()},[target])
   async function load(){try{setDirectory(await getDirectory())}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}}
   useEffect(()=>{if(profile.role==='admin')void load()},[profile.role])
   async function handleSchool(e:FormEvent){e.preventDefault();setBusy(true);setNotice('');try{
@@ -30,6 +33,25 @@ export default function SchoolsPage(){
     setNotice('Staff profile saved. Link an existing login if needed.');setStaff({...blankStaff,school_id:staff.school_id});await load()
   }catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
   async function link(id:string,email:string){setBusy(true);try{const r=await linkStaffLogin(id,email);if(!r.success)throw new Error(r.error);setNotice('Login linked.');await load()}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
+  async function confirmDelete(){
+    if(!target||busy)return
+    const item=target;setBusy(true);setNotice('')
+    try{
+      const result=await (item.kind==='school'?deleteSchool(item.id):deleteStaff(item.id))
+      if(!result.success)throw new Error(result.error)
+      if(item.kind==='school'){
+        if(school.id===item.id){setSchool(blankSchool);setTrainer(blankTrainer)}
+        if(staff.school_id===item.id)setStaff(s=>({...s,school_id:''}))
+      }else if(staff.id===item.id)setStaff(blankStaff)
+      setNotice(item.kind==='school'?'School deleted. Its staff are available for reassignment.':'Staff deleted. The school and historical records are unchanged.')
+      dialog.current?.close();setTarget(null);await load()
+    }catch(e){dialog.current?.close();setTarget(null);setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}
+  }
+  async function restore(kind:'school'|'staff',id:string){
+    setBusy(true);setNotice('')
+    try{const result=await restoreDeleted(kind,id);if(!result.success)throw new Error(result.error);setNotice('Record restored as inactive. Edit it to activate it when ready.');await load()}
+    catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}
+  }
   if(profile.role!=='admin')return <p role="alert">Administrator access required.</p>
   return <div className="space-y-6">
     <div><h1 className="text-2xl font-bold">Schools & staff</h1><p className="text-slate-500">Create a school and assign its trainer in one step.</p></div>
@@ -68,9 +90,24 @@ export default function SchoolsPage(){
       </form>}
     </div>
     <section className="bg-white rounded-xl border border-slate-200 p-5"><div className="flex flex-wrap justify-between items-center gap-3 mb-4"><h2 className="font-semibold text-lg">School directory</h2><input placeholder="Search schools" aria-label="Search schools" className="border rounded-lg p-2" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
-      <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-slate-500 border-b"><tr>{['School','Location','Status','Trainers','Actions'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{directory.schools.filter(s=>(s.name+' '+s.code+' '+(s.city||'')).toLowerCase().includes(filter.toLowerCase())).map(s=><tr key={s.id} className="border-b border-slate-100"><td className="p-3 font-medium">{s.name}<p className="text-xs text-slate-500">{s.code}</p></td><td className="p-3">{s.city||s.address||'—'}{s.maps_url?.startsWith('https://')&&<a className="block text-indigo-600" href={s.maps_url} target="_blank" rel="noreferrer">Open map</a>}</td><td className="p-3">{s.is_active?'Active':'Inactive'}</td><td className="p-3">{directory.staff.filter(t=>t.school_id===s.id&&t.role==='trainer'&&t.is_active).length}</td><td className="p-3"><button className="text-indigo-600 font-medium" onClick={()=>setSchool({id:s.id,name:s.name,code:s.code,city:s.city||'',address:s.address||'',maps_url:s.maps_url||'',geofence_radius_meters:String(s.geofence_radius_meters),is_active:s.is_active})}>Edit</button></td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-slate-500 border-b"><tr>{['School','Location','Status','Trainers','Actions'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{directory.schools.filter(s=>(s.name+' '+s.code+' '+(s.city||'')).toLowerCase().includes(filter.toLowerCase())).map(s=><tr key={s.id} className="border-b border-slate-100"><td className="p-3 font-medium">{s.name}<p className="text-xs text-slate-500">{s.code}</p></td><td className="p-3">{s.city||s.address||'—'}{s.maps_url?.startsWith('https://')&&<a className="block text-indigo-600" href={s.maps_url} target="_blank" rel="noreferrer">Open map</a>}</td><td className="p-3">{s.is_active?'Active':'Inactive'}</td><td className="p-3">{directory.staff.filter(t=>t.school_id===s.id&&t.role==='trainer'&&t.is_active).length}</td><td className="p-3"><button className="text-indigo-600 font-medium" onClick={()=>setSchool({id:s.id,name:s.name,code:s.code,city:s.city||'',address:s.address||'',maps_url:s.maps_url||'',geofence_radius_meters:String(s.geofence_radius_meters),is_active:s.is_active})}>Edit</button><button disabled={busy} type="button" className="ml-3 text-red-600 font-medium hover:text-red-800 disabled:opacity-50" onClick={()=>setTarget({kind:'school',id:s.id,name:s.name})}>Delete school</button></td></tr>)}</tbody></table></div>
       {!directory.schools.length&&<p className="p-4 text-slate-500">No schools yet.</p>}
     </section>
-    <section className="bg-white rounded-xl border border-slate-200 p-5"><h2 className="font-semibold text-lg mb-4">Staff directory</h2><div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-slate-500 border-b"><tr>{['Name','School','Contact','Role','Login','Actions'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{directory.staff.map(s=><tr key={s.id} className="border-b border-slate-100"><td className="p-3 font-medium">{s.full_name}</td><td className="p-3">{directory.schools.find(x=>x.id===s.school_id)?.name||'Unassigned'}</td><td className="p-3">{s.phone||'—'}<p className="text-xs">{s.email||''}</p></td><td className="p-3">{s.role.replace('_',' ')} / {s.is_active?'Active':'Inactive'}</td><td className="p-3">{s.user_id?'Linked':'Not linked'}</td><td className="p-3 space-x-3"><button className="text-indigo-600" onClick={()=>{setStaff({...s,email:s.email||'',phone:s.phone||'',school_id:s.school_id||''});setShowStaffForm(true)}}>Edit</button>{!s.user_id&&s.email&&<button disabled={busy} className="text-indigo-600" onClick={()=>link(s.id,s.email)}>Link login</button>}</td></tr>)}</tbody></table></div>{!directory.staff.length&&<p className="p-4 text-slate-500">No staff assigned yet.</p>}</section>
+    <section className="bg-white rounded-xl border border-slate-200 p-5"><h2 className="font-semibold text-lg mb-4">Staff directory</h2><div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-slate-500 border-b"><tr>{['Name','School','Contact','Role','Login','Actions'].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{directory.staff.map(s=><tr key={s.id} className="border-b border-slate-100"><td className="p-3 font-medium">{s.full_name}</td><td className="p-3">{directory.schools.find(x=>x.id===s.school_id)?.name||'Unassigned'}</td><td className="p-3">{s.phone||'—'}<p className="text-xs">{s.email||''}</p></td><td className="p-3">{s.role.replace('_',' ')} / {s.is_active?'Active':'Inactive'}</td><td className="p-3">{s.user_id?'Linked':'Not linked'}</td><td className="p-3 space-x-3"><button className="text-indigo-600" onClick={()=>{setStaff({...s,email:s.email||'',phone:s.phone||'',school_id:s.school_id||''});setShowStaffForm(true)}}>Edit</button>{!s.user_id&&s.email&&<button disabled={busy} className="text-indigo-600" onClick={()=>link(s.id,s.email)}>Link login</button>}<button disabled={busy} type="button" className="text-red-600 font-medium hover:text-red-800 disabled:opacity-50" onClick={()=>setTarget({kind:'staff',id:s.id,name:s.full_name})}>Delete staff</button></td></tr>)}</tbody></table></div>{!directory.staff.length&&<p className="p-4 text-slate-500">No staff assigned yet.</p>}</section>
+    {(directory.deletedSchools.length>0||directory.deletedStaff.length>0)&&<details className="bg-white rounded-xl border border-slate-200 p-5">
+      <summary className="cursor-pointer font-semibold">Deleted records ({directory.deletedSchools.length+directory.deletedStaff.length})</summary>
+      <p className="mt-2 text-sm text-slate-500">Restoring a record leaves it inactive. You can edit or reassign it before activation.</p>
+      <div className="grid md:grid-cols-2 gap-4 mt-4">
+        <section><h3 className="font-semibold mb-2">Deleted schools</h3>{directory.deletedSchools.length?directory.deletedSchools.map(s=><div key={s.id} className="flex justify-between items-center gap-3 border-b py-2"><span>{s.name} <span className="text-xs text-slate-500">{s.code}</span></span><button disabled={busy} className="text-indigo-600 text-sm font-medium" onClick={()=>restore('school',s.id)}>Restore school</button></div>):<p className="text-sm text-slate-500">No deleted schools.</p>}</section>
+        <section><h3 className="font-semibold mb-2">Deleted staff</h3>{directory.deletedStaff.length?directory.deletedStaff.map(s=><div key={s.id} className="flex justify-between items-center gap-3 border-b py-2"><span>{s.full_name}</span><button disabled={busy} className="text-indigo-600 text-sm font-medium" onClick={()=>restore('staff',s.id)}>Restore staff</button></div>):<p className="text-sm text-slate-500">No deleted staff.</p>}</section>
+      </div>
+    </details>}
+    {target&&<dialog ref={dialog} onCancel={e=>{e.preventDefault();if(!busy)setTarget(null)}} aria-labelledby="delete-title" aria-describedby="delete-description" className="fixed m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-slate-200 p-6 shadow-2xl backdrop:bg-slate-900/50">
+      <h2 id="delete-title" className="text-lg font-bold">Delete {target.kind==='school'?'school':'staff member'}?</h2>
+      <p className="font-medium mt-3">{target.name}</p>
+      <p id="delete-description" className="mt-2 text-sm text-slate-600">{target.kind==='school'?'This school will be removed from active use. Assigned staff will be unassigned, not deleted. Historical reports remain available.':'This staff member will be removed from the directory and lose app access. Their school and historical attendance records will remain.'}</p>
+      <p className="mt-2 text-sm text-slate-500">You can restore this record from Deleted records.</p>
+      <div className="flex justify-end gap-3 mt-6"><button type="button" autoFocus disabled={busy} className="border px-4 py-2 rounded-lg" onClick={()=>{dialog.current?.close();setTarget(null)}}>Cancel</button><button type="button" disabled={busy} className="bg-red-600 text-white px-4 py-2 rounded-lg font-medium disabled:opacity-50" onClick={confirmDelete}>{busy?'Deleting…':target.kind==='school'?'Delete school':'Delete staff'}</button></div>
+    </dialog>}
   </div>
 }

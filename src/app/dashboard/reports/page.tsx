@@ -1,8 +1,7 @@
 'use client'
 import {useState,useEffect,type FormEvent} from 'react'
 import {useStaff} from '@/components/staff-context'
-import {useSchools} from '@/components/use-schools'
-import {getMonthlyReportData} from '@/actions/reports'
+import {getMonthlyReportData,getReportSchools} from '@/actions/reports'
 import {jsPDF} from 'jspdf'
 import ExcelJS from 'exceljs'
 import {FileDown,FileText} from 'lucide-react'
@@ -18,7 +17,9 @@ function sections(d:Data):Section[]{return [
  {title:'Issue Reports',head:['Category','Description','Status','Created'],rows:d.issueReports.map(i=>[i.category,i.description,i.status,fmt(i.created_at)])},
 ]}
 export default function ReportsPage(){
- const profile=useStaff();const {schools,schoolId,setSchoolId,schoolError}=useSchools()
+ const profile=useStaff()
+ const [schools,setSchools]=useState<{id:string;name:string}[]>([]),[schoolId,setSchoolId]=useState(''),[schoolError,setSchoolError]=useState('')
+ useEffect(()=>{let live=true;if(profile.role==='admin')void getReportSchools().then(items=>{if(live){setSchools(items);if(items.length===1)setSchoolId(items[0].id)}}).catch(e=>{if(live)setSchoolError(e instanceof Error?e.message:String(e))});return()=>{live=false}},[profile.role])
  const [month,setMonth]=useState(new Date().getMonth()+1),[year,setYear]=useState(new Date().getFullYear()),[data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
  useEffect(()=>{setData(null);setNotice('')},[schoolId,month,year])
  async function load(e:FormEvent){e.preventDefault();if(!schoolId)return;setBusy(true);setData(null);try{setData(await getMonthlyReportData(schoolId,month,year));setNotice('Report ready.')}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
