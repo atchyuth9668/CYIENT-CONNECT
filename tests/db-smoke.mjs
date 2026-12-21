@@ -30,7 +30,8 @@ try {
  await exec(fs.readFileSync(new URL('supabase/schema.sql',base),'utf8').replace('create extension if not exists pgcrypto;',''))
  const migration=fs.readFileSync(new URL('supabase/migrations/20261221_functionality_repair.sql',base),'utf8')
  await exec(migration);await exec(migration)
- await exec('grant select,insert,update,delete on all tables in schema public to authenticated')
+ await exec('set role anon'); await assert.rejects(()=>q('select id from schools'),/permission denied/); await exec('reset role')
+ assert.equal((await q("select has_table_privilege('authenticated','public.schools','TRUNCATE') as permitted"))[0].permitted,false)
  for(const [name,id] of Object.entries(ids).filter(([k])=>k.endsWith('User')))await q('insert into auth.users(id,email) values($1,$2)',[id,name+'@example.test'])
  await q("insert into schools(id,name,code,latitude,longitude) values($1,'Test A','A',17.7,83.3),($2,'Test B','B',18,84)",[ids.school,ids.school2])
  for(const [role,p,u,school] of [['admin',ids.admin,ids.adminUser,null],['trainer',ids.trainer,ids.trainerUser,ids.school],['service_provider',ids.service,ids.serviceUser,ids.school],['trainer',ids.outsider,ids.outsiderUser,ids.school2]])await q('insert into staff_profiles(id,user_id,school_id,role,full_name) values($1,$2,$3,$4,$4)',[p,u,school,role])
@@ -48,6 +49,7 @@ try {
  assert.equal((await q("update leave_requests set status='approved' where id=$1 returning id",[leave])).length,0)
  const issue=(await q("insert into issue_reports(trainer_id,school_id,category,description,idempotency_key) values($1,$2,'equipment','Test','i') returning id",[ids.trainer,ids.school]))[0].id
  await assert.rejects(()=>q("select transition_issue($1,'inspected')",[issue]),/Not authorized/)
+ await assert.rejects(()=>q("update issue_reports set status='approved' where id=$1",[issue]),/permission denied/)
  await user(ids.outsiderUser);assert.equal((await q('select id from students')).length,0);assert.equal((await q('select id from issue_reports')).length,0)
  await user(ids.serviceUser);await q("select transition_issue($1,'inspected')",[issue]);await q("select transition_issue($1,'resolved')",[issue]);await q("select transition_issue($1,'pending_teacher_approval')",[issue])
  await user(ids.trainerUser);await q("select transition_issue($1,'pending_admin_approval')",[issue])

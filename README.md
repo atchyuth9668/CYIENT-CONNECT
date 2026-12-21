@@ -5,7 +5,7 @@ Next.js App Router application using Supabase Authentication, PostgreSQL row-lev
 ## Deployment / repair procedure
 
 1. Back up the current Supabase database. On a **new** project only, run `supabase/schema.sql` first. On an existing project, do NOT rerun that baseline schema or sample seed.
-2. In the SQL editor of the correct Supabase project, review and apply `supabase/migrations/20261221_functionality_repair.sql` once. It is transactional and can be rerun; it changes access policies, adds the Maps URL column, establishes controlled issue transitions, repairs audit logging and creates a private issue-photo bucket. It does not erase school, trainer, student or attendance records. Test in a database branch/staging copy first if possible.
+2. In the SQL editor of the correct Supabase project, review and apply `supabase/migrations/20261221_functionality_repair.sql` once. It is transactional and can be rerun; it changes access policies, adds the Maps URL column, establishes least-privilege Data API grants and private authorization helpers, controlled issue transitions, repairs audit logging and creates a private issue-photo bucket. It does not erase school, trainer, student or attendance records. Test in a database branch/staging copy first if possible.
 3. Verify that the intended administrator already exists under Authentication → Users and has an active `staff_profiles` row with `role='admin'` and the exact matching `user_id`. If absent, an authorized database administrator must explicitly create that profile using the verified Auth UUID. Never grant an admin role based on a client-supplied email or password.
 4. In Vercel (and an uncommitted local `.env.local`), configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. No service-role key is required. Do not add credentials to this public repository.
 5. Install the original locked dependencies (`npm ci`), then `npm run build` and `npm run start`. Deploy the reviewed commit from the appropriate Vercel branch only after the database migration is ready.
@@ -49,4 +49,4 @@ npm install --no-save --package-lock=false @electric-sql/pglite@0.6.3
 node tests/db-smoke.mjs
 ```
 
-This exercises the baseline plus the migration twice, role isolation, geofence/duplicate check-in and checkout, attendance updates, leave approval, issue transitions and audit records against an in-memory PostgreSQL engine with minimal Auth/Storage stubs. It does not replace a real Supabase integration test.
+This exercises the baseline plus the migration twice, role isolation, denied anonymous table access and TRUNCATE privileges, geofence/duplicate check-in and checkout, attendance updates, leave approval, issue transitions and audit records against an in-memory PostgreSQL engine with minimal Auth/Storage stubs. It does not replace a real Supabase integration test.
