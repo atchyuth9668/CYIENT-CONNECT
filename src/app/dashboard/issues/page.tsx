@@ -1,11 +1,12 @@
 'use client'
-import {useEffect,useState,type FormEvent} from 'react'
+import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {useStaff} from '@/components/staff-context'
 import {getIssueReports,getIssueSchools,submitIssueReport,updateIssueStatus,getIssueApprovalHistory} from '@/actions/issues'
 import {ISSUE_CATEGORIES, issueCategoryLabel} from '@/lib/issue-categories'
-import {uploadPhotos,openPhoto} from '@/lib/issue-photos'
+import {uploadPhotos,uploadResolutionProof,openPhoto} from '@/lib/issue-photos'
+import {PROOF_ACCEPT,validateIssueFiles} from '@/lib/issue-attachment-rules'
 import type {IssueStatus,IssueApprovalHistory} from '@/types/database'
-import {ChevronLeft,ChevronRight,ClipboardList,RefreshCw} from 'lucide-react'
+import {ChevronLeft,ChevronRight,ClipboardList,RefreshCw,Paperclip,Loader2} from 'lucide-react'
 
 const steps:Partial<Record<IssueStatus,{label:string;status:IssueStatus;role:string}>>={
  reported:{label:'Inspect',status:'inspected',role:'service_provider'},
@@ -28,7 +29,28 @@ export default function IssuesPage(){
  const [status,setStatus]=useState<IssueStatus|''>('')
  const [page,setPage]=useState(0),[revision,setRevision]=useState(0)
  const [result,setResult]=useState<IssuePage|null>(null),[loading,setLoading]=useState(true),[listError,setListError]=useState(''),[schoolError,setSchoolError]=useState('')
- const [category,setCategory]=useState(''),[description,setDescription]=useState(''),[files,setFiles]=useState<File[]>([]),[afterFiles,setAfterFiles]=useState<Record<string,File[]>>({}),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[history,setHistory]=useState<Record<string,IssueApprovalHistory[]>>({})
+ const [category,setCategory]=useState(''),[description,setDescription]=useState(''),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[history,setHistory]=useState<Record<string,IssueApprovalHistory[]>>({})
+ const [resolving,setResolving]=useState<Issue|null>(null),[proofFiles,setProofFiles]=useState<File[]>([]),[proofError,setProofError]=useState('')
+ const resolutionDialog=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{if(resolving&&!resolutionDialog.current?.open)resolutionDialog.current?.showModal()},[resolving])
+ function closeResolution(){resolutionDialog.current?.close();setResolving(null);setProofFiles([]);setProofError('')}
+ function selectProof(selected:File[]){
+  setProofFiles(selected);setProofError('')
+  if(selected.length)try{validateIssueFiles(selected,true)}catch(e){setProofError(message(e))}
+ }
+ async function confirmResolution(e:FormEvent){
+  e.preventDefault();if(!resolving||busy)return
+  setProofError('')
+  try{validateIssueFiles(proofFiles,true)}catch(e){setProofError(message(e));return}
+  setBusy(true);setNotice('')
+  try{
+   const paths=await uploadResolutionProof(resolving.school_id,resolving.id,proofFiles)
+   const res=await updateIssueStatus(resolving.id,'resolved',profile.id,profile.role,'resolved',undefined,undefined,paths)
+   if(!res.success)throw new Error(res.error)
+   closeResolution();setNotice('Issue resolved successfully. Resolution proof attached.');setHistory({});refresh()
+  }catch(e){setProofError(message(e)+' The issue was not confirmed as resolved. Refresh the issue list if necessary before retrying.')}
+  finally{setBusy(false)}
+ }
  useEffect(()=>{
   let current=true;setSchoolError('')
   getIssueSchools().then(data=>{
@@ -55,10 +77,12 @@ export default function IssuesPage(){
   try{const paths=await uploadPhotos(schoolId,files);const r=await submitIssueReport(profile.id,schoolId,category,description,paths);if(!r.success)throw new Error(r.error);setDescription('');setCategory('');setFiles([]);form.reset();setNotice('Issue report saved.');setPage(0);setStatus('');refresh()}catch(e){setNotice('Error: '+message(e))}finally{setBusy(false)}
  }
  async function transition(r:Issue,next:IssueStatus){
+  if(busy)return
+  if(next==='resolved'){setResolving(r);setProofFiles([]);setProofError('');return}
   let rejection:string|undefined
   if(next==='rejected'){const reason=window.prompt('Rejection reason (required)');if(!reason?.trim())return;rejection=reason.trim()}
   setBusy(true);setNotice('')
-  try{const photos=next==='resolved'?await uploadPhotos(r.school_id,afterFiles[r.id]||[]):undefined;const res=await updateIssueStatus(r.id,next,profile.id,profile.role,next,undefined,rejection,photos);if(!res.success)throw new Error(res.error);setNotice('Issue status updated.');setHistory({});refresh()}catch(e){setNotice('Error: '+message(e))}finally{setBusy(false)}
+  try{const res=await updateIssueStatus(r.id,next,profile.id,profile.role,next,undefined,rejection);if(!res.success)throw new Error(res.error);setNotice('Issue status updated.');setHistory({});refresh()}catch(e){setNotice('Error: '+message(e))}finally{setBusy(false)}
  }
  async function viewHistory(id:string){try{const r=await getIssueApprovalHistory(id);if(r.error)throw new Error(r.error.message);setHistory(h=>({...h,[id]:r.data||[]}))}catch(e){setNotice('Error: '+message(e))}}
  async function photo(path:string){try{const url=await openPhoto(path);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.click()}catch(e){setNotice('Error: '+message(e))}}
@@ -81,12 +105,23 @@ export default function IssuesPage(){
     return <article key={r.id} className="bg-white border rounded-xl p-5 space-y-3">
      <div className="flex justify-between gap-3"><div><p className="font-semibold">{issueCategoryLabel(r.category)}</p><p className="text-sm text-slate-500">{r.school?.name||'School unavailable'}{r.school?.deleted_at?' · Archived':r.school&&!r.school.is_active?' · Inactive':''} · {formatDate(r.created_at)}</p>{r.trainer&&<p className="text-sm text-slate-500">Reported by: {r.trainer.full_name}</p>}</div><span className={'text-xs rounded-full px-3 py-1 h-fit font-medium '+(r.status==='approved'?'bg-emerald-50 text-emerald-700':r.status==='rejected'?'bg-red-50 text-red-700':'bg-indigo-50 text-indigo-700')}>{labels[r.status]}</span></div>
      <p className="whitespace-pre-wrap break-words">{r.description}</p>{r.rejection_reason&&<p className="text-sm text-red-600">Rejection: {r.rejection_reason}</p>}
-     <div className="flex flex-wrap gap-2">{(r.before_photo_urls||[]).filter(p=>!p.startsWith('blob:')).map((p,i)=><button key={p} onClick={()=>photo(p)} className="text-indigo-600 underline">Before {i+1}</button>)}{(r.after_photo_urls||[]).map((p,i)=><button key={p} onClick={()=>photo(p)} className="text-indigo-600 underline">After {i+1}</button>)}</div>
-     {permitted&&<div className="space-y-2">{step.status==='resolved'&&<label className="block text-sm">Resolution photos<input className="block" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setAfterFiles(v=>({...v,[r.id]:Array.from(e.target.files||[])}))}/></label>}<div className="flex flex-wrap gap-2"><button disabled={busy} className="bg-indigo-600 text-white px-4 py-2 rounded-lg disabled:opacity-50" onClick={()=>transition(r,step.status)}>{step.label}</button><button disabled={busy} className="border border-red-200 text-red-700 px-4 py-2 rounded-lg" onClick={()=>transition(r,'rejected')}>Reject</button></div></div>}
+     <div className="flex flex-wrap gap-2">{(r.before_photo_urls||[]).filter(p=>!p.startsWith('blob:')).map((p,i)=><button key={p} onClick={()=>photo(p)} className="text-indigo-600 underline">Before {i+1}</button>)}{(r.after_photo_urls||[]).map((p,i)=><button key={p} onClick={()=>photo(p)} className="text-indigo-600 underline">Resolution proof {i+1}{p.toLowerCase().endsWith('.pdf')?' (PDF)':' (photo)'}</button>)}</div>
+     {permitted&&<div className="space-y-2"><div className="flex flex-wrap gap-2"><button disabled={busy} className="bg-indigo-600 text-white px-4 py-2 rounded-lg disabled:opacity-50" onClick={()=>transition(r,step.status)}>{step.label}</button><button disabled={busy} className="border border-red-200 text-red-700 px-4 py-2 rounded-lg" onClick={()=>transition(r,'rejected')}>Reject</button></div></div>}
      <button className="text-sm text-slate-600 underline" onClick={()=>viewHistory(r.id)}>View approval history</button>{history[r.id]&&<ul className="text-sm text-slate-600">{history[r.id].length?history[r.id].map(h=><li key={h.id}>{h.action} · {h.actor_role} · {new Date(h.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</li>):<li>No recorded transitions.</li>}</ul>}
     </article>
    })}
    {result&&count>0&&<div className="flex items-center justify-between gap-3 flex-wrap text-sm text-slate-500"><span>Showing {page*result.pageSize+1}–{Math.min(count,(page+1)*result.pageSize)} of {count}</span><div className="flex gap-2 items-center"><button className={button} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={16}/> Previous</button><span>Page {page+1} of {pages}</span><button className={button} disabled={busy||page+1>=pages} onClick={()=>setPage(p=>p+1)}>Next <ChevronRight size={16}/></button></div></div>}
   </section>
+  {resolving&&<dialog ref={resolutionDialog} onCancel={e=>{e.preventDefault();if(!busy)closeResolution()}} aria-labelledby="resolution-title" className="fixed m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xl backdrop:bg-slate-900/50">
+    <form onSubmit={confirmResolution} className="space-y-4">
+      <div className="flex gap-3 items-start"><div className="rounded-lg bg-indigo-50 text-indigo-600 p-2.5"><Paperclip size={22}/></div><div><h2 id="resolution-title" className="text-xl font-semibold text-slate-900">Attach resolution proof</h2><p className="text-sm text-slate-500 mt-1">{issueCategoryLabel(resolving.category)} · {resolving.school?.name||'School'}</p></div></div>
+      <p className="text-sm text-slate-700">Upload at least one photo or PDF showing that the issue has been resolved. The trainer and administrator can review these attachments.</p>
+      <label className="block text-sm font-medium text-slate-800">Resolution proof <span className="text-red-600">*</span><input disabled={busy} type="file" multiple accept={PROOF_ACCEPT} className={field+' mt-2 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-indigo-700'} onChange={e=>selectProof(Array.from(e.target.files||[]))}/></label>
+      <p className="text-xs text-slate-500">JPG, PNG, WebP or PDF · 1–5 files · 5 MB maximum per file</p>
+      {proofFiles.length>0&&<ul className="rounded-lg border border-slate-200 divide-y divide-slate-100">{proofFiles.map((f,i)=><li key={i} className="p-2.5 flex justify-between gap-3 text-sm"><span className="min-w-0 break-all">{f.name}</span><span className="text-xs shrink-0 text-slate-500">{Math.max(1,Math.ceil(f.size/1024))} KB</span></li>)}</ul>}
+      {proofError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{proofError}</p>}
+      <div className="flex flex-wrap justify-end gap-2 pt-3 border-t"><button type="button" disabled={busy} className={button} onClick={closeResolution}>Cancel</button><button type="submit" disabled={busy||proofFiles.length===0} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 text-white font-medium px-4 py-2 disabled:opacity-50">{busy?<><Loader2 size={16} className="animate-spin"/> Uploading proof…</>:'Confirm resolution'}</button></div>
+    </form>
+  </dialog>}
  </div>
 }

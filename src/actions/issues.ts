@@ -1,5 +1,6 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
+import {validateResolutionProofPaths} from '@/lib/issue-attachment-rules'
 import { isIssueCategory } from '@/lib/issue-categories'
 import type { IssueReport, IssueStatus } from '@/types/database'
 
@@ -17,10 +18,12 @@ export async function submitIssueReport(_trainerId:string,schoolId:string,catego
 export async function updateIssueStatus(issueId:string,status:IssueReport['status'],_actorId:string,_actorRole:string,_action:string,_notes?:string,rejectionReason?:string,afterPhotos?:string[]) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
-    if(afterPhotos?.length) {
-      const {data:issue,error}=await supabase.from('issue_reports').select('school_id').eq('id',issueId).single()
-      if(error || !issue || afterPhotos.some(path=>!path.startsWith(issue.school_id+'/'+profile.user_id+'/'))) throw new Error('Invalid resolution photo path.')
-    }
+    if(status==='resolved'){
+      if(profile.role!=='service_provider'&&profile.role!=='admin')throw new Error('Only the service provider or administrator may resolve an issue.')
+      const {data:issue,error}=await supabase.from('issue_reports').select('school_id').eq('id',issueId).is('deleted_at',null).single()
+      if(error||!issue||!profile.user_id)throw new Error('Issue not available.')
+      validateResolutionProofPaths(afterPhotos,issue.school_id,profile.user_id,issueId)
+    }else if(afterPhotos?.length)throw new Error('Resolution proof can only be attached when resolving an issue.')
     const {error}=await supabase.rpc('transition_issue',{issue_id:issueId,next_status:status,rejection:rejectionReason||null,resolution_photos:afterPhotos||null})
     if(error) throw new Error(error.message)
     return {success:true}

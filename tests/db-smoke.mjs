@@ -25,7 +25,7 @@ try {
  create table vault.decrypted_secrets(name text,decrypted_secret text);
  create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}'::jsonb);create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id) on delete cascade,created_at timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
- create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text);
+ create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
  create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;
  alter table storage.objects enable row level security;grant usage on schema auth,storage,public to authenticated;grant select,insert,update,delete on storage.objects to authenticated;`)
  await exec(fs.readFileSync(new URL('supabase/schema.sql',base),'utf8').replace('create extension if not exists pgcrypto;',''))
@@ -57,6 +57,10 @@ try {
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_issue_photo_path_policy.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_service_provider_management.sql',base),'utf8'))
  await exec(fs.readFileSync(new URL('supabase/migrations/20261221_service_provider_all_schools.sql',base),'utf8'))
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261222_issue_resolution_proof.sql',base),'utf8'))
+ assert.ok((await q("select allowed_mime_types from storage.buckets where id='issue-photos'"))[0].allowed_mime_types.includes('application/pdf'))
+ const proofPath=(school,user,issue,ext='pdf',file='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')=>school+'/'+user+'/resolution/'+issue+'/'+file+'.'+ext
+ const putProof=(path,owner,mime='application/pdf',size=100)=>q("insert into storage.objects(bucket_id,name,owner_id,metadata) values('issue-photos',$1,$2,$3::jsonb) returning name",[path,owner,JSON.stringify({mimetype:mime,size})])
  await user(ids.trainerUser)
  assert.equal((await putPhoto('issue-photos',photo))[0].name,photo)
  assert.equal((await q('select name from storage.objects where name=$1',[photo])).length,1)
@@ -194,7 +198,35 @@ try {
  await user(supportUser)
  assert.equal((await q('select id from issue_reports')).length,2)
  await q("select transition_issue($1,'inspected')",[issue])
- await q("select transition_issue($1,'resolved')",[issue])
+ // Refuse missing, forged, wrong-school, wrong-issue and invalid stored proof.
+ const path=proofPath(ids.school,supportUser,issue)
+ const wrongIssue=proofPath(ids.school,supportUser,otherIssue)
+ const wrongSchool=proofPath(ids.school2,supportUser,issue)
+ const wrongMime=proofPath(ids.school,supportUser,issue,'pdf','bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb')
+ const empty=proofPath(ids.school,supportUser,issue,'pdf','cccccccc-cccc-4ccc-cccc-cccccccccccc')
+ const foreignOwner=proofPath(ids.school,supportUser,issue,'pdf','dddddddd-dddd-4ddd-dddd-dddddddddddd')
+ const resolve=(paths)=>q("select transition_issue($1,'resolved',null,$2::text[])",[issue,paths])
+ await expectDenied(()=>resolve(null),/Attach at least one/)
+ await expectDenied(()=>resolve([]),/Attach at least one/)
+ await expectDenied(()=>resolve([path]),/must be uploaded/)
+ await putProof(wrongIssue,supportUser);await expectDenied(()=>resolve([wrongIssue]),/must be uploaded/)
+ await putProof(wrongSchool,supportUser);await expectDenied(()=>resolve([wrongSchool]),/must be uploaded/)
+ await putProof(wrongMime,supportUser,'image/jpeg');await expectDenied(()=>resolve([wrongMime]),/must be uploaded/)
+ await putProof(empty,supportUser,'application/pdf',0);await expectDenied(()=>resolve([empty]),/must be uploaded/)
+ await putProof(foreignOwner,ids.adminUser);await expectDenied(()=>resolve([foreignOwner]),/must be uploaded/)
+ assert.equal((await q('select status from issue_reports where id=$1',[issue]))[0].status,'inspected')
+ await putProof(path,supportUser)
+ await expectDenied(()=>resolve([path,path]),/must be uploaded/)
+ await expectDenied(()=>resolve(Array(6).fill(path)),/up to five/)
+ await expectDenied(()=>q("select transition_issue($1,'resolved',null,$2::text[])",[otherIssue,[path]]),/must be uploaded/)
+ await user(ids.adminUser);await expectDenied(()=>q("select transition_issue($1,'resolved')",[issue]),/Attach at least one/);await user(supportUser)
+ await resolve([path])
+ assert.deepEqual((await q('select after_photo_urls from issue_reports where id=$1',[issue]))[0].after_photo_urls,[path])
+ await user(ids.trainerUser)
+ assert.equal((await q('select name from storage.objects where name=$1',[path])).length,1)
+ await user(ids.outsiderUser)
+ assert.equal((await q('select name from storage.objects where name=$1',[path])).length,0)
+ await user(supportUser)
  await q("select transition_issue($1,'pending_teacher_approval')",[issue])
  await user(ids.adminUser)
  assert.equal((await q('select service_provider_id from issue_reports where id=$1',[issue]))[0].service_provider_id,support)
@@ -210,7 +242,11 @@ try {
  assert.equal((await q('select id from issue_reports')).length,2)
  assert.equal((await q('update trainer_attendance set check_out_time=now() where id=$1 returning id',[otherCheck])).length,0)
  await user(ids.outsiderUser);await assert.rejects(()=>q('select archive_school($1)',[ids.school]),/Administrator access required/);await assert.rejects(()=>q('select archive_staff($1)',[ids.trainer]),/Administrator access required/);assert.equal((await q('select id from students')).length,0);assert.equal((await q('select id from issue_reports where school_id=$1',[ids.school])).length,0)
- await user(ids.serviceUser);await q("select transition_issue($1,'inspected')",[issue]);await q("select transition_issue($1,'resolved')",[issue]);await q("select transition_issue($1,'pending_teacher_approval')",[issue])
+ await user(ids.serviceUser);await q("select transition_issue($1,'inspected')",[issue])
+ const finalProof=proofPath(ids.school,ids.serviceUser,issue,'jpg')
+ await putProof(finalProof,ids.serviceUser,'image/jpeg')
+ await q("select transition_issue($1,'resolved',null,$2::text[])",[issue,[finalProof]])
+ await q("select transition_issue($1,'pending_teacher_approval')",[issue])
  await user(ids.trainerUser);await q("select transition_issue($1,'pending_admin_approval')",[issue])
  await user(ids.adminUser);await q("select transition_issue($1,'approved')",[issue]);assert.equal((await q('select status from issue_reports where id=$1',[issue]))[0].status,'approved')
  assert.equal((await q('select id from issue_approval_history where issue_report_id=$1',[issue])).length,5)
@@ -325,6 +361,6 @@ try {
  assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
  assert.equal((await q('select id from schools'))[0].id,pendingSchool)
  await exec('reset role')
- console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; automatic all-school provider coverage including future schools and deactivation; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
+ console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; automatic all-school provider coverage including future schools and deactivation; mandatory per-issue resolution proof and private attachment access; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}
