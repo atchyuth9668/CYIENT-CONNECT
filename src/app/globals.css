@@ -61,7 +61,7 @@ button:disabled { cursor: not-allowed; }
 .workspace-content h3 { letter-spacing: -.01em; }
 .workspace-content :is(section, article, form, details, div).bg-white.border { border-color: var(--line); }
 .workspace-content :is(section, article, form, details).shadow-sm { box-shadow: none; }
-.workspace-content :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { border-color: #cbd4df; min-width: 0; font-size: 14px; }
+.workspace-content :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { border-color: #cbd4df; min-width: 0; font-size: 14px; font-weight: 400; }
 .workspace-content :is(input:not([type=checkbox]):not([type=radio]), select, textarea):focus { border-color: #4179b7; }
 .workspace-content :is(input, select, textarea):disabled { background: #f0f3f6; color: #637287; }
 .workspace-content input[type=checkbox] { accent-color: var(--brand); }
@@ -101,6 +101,7 @@ button:disabled { cursor: not-allowed; }
 .auth-form input { border: 1px solid #cbd4df; border-radius: 6px; padding: 11px 13px; width: 100%; }
 .auth-form input:focus { border-color: #235a9f; }
 @media (min-width: 1024px) {
+  .workspace-sidebar .mobile-nav-toggle { display: none; }
   .workspace-sidebar { width: 248px; height: 100dvh; position: sticky; top: 0; flex-shrink: 0; overflow-y: auto; }
 }
 @media (max-width: 1023px) {

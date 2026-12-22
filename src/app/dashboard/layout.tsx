@@ -56,7 +56,7 @@ function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;lo
           </nav>
           <div className="flex items-center gap-3 ml-auto min-w-0">
             <span aria-hidden="true" className="grid place-items-center w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 font-semibold shrink-0">{initials}</span>
-            <div className="min-w-0 text-right leading-tight"><p className="font-semibold text-slate-900 truncate max-w-48" title={profile.full_name}>{profile.full_name}</p><p className="text-xs text-slate-500 mt-0.5">{roles[profile.role]}</p></div>
+            <div className="min-w-0 text-right leading-tight"><p className="font-semibold text-slate-900 truncate max-w-48" title={profile.full_name}>{profile.full_name}</p>{profile.full_name.trim().toLowerCase()!==roles[profile.role].toLowerCase()&&<p className="text-xs text-slate-500 mt-0.5">{roles[profile.role]}</p>}</div>
             <button type="button" onClick={logout} className="ui-secondary shrink-0 ml-1" aria-label="Sign out"><LogOut size={16} aria-hidden="true"/><span className="hidden sm:inline">Sign out</span></button>
           </div>
         </header>

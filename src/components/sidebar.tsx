@@ -32,7 +32,7 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
         <span className="brand-mark"><Blocks size={21} strokeWidth={1.8} aria-hidden="true"/></span>
         <span className="font-semibold tracking-[-.025em] text-[17px] text-[#172c45] whitespace-nowrap">CYIENT AI LABS</span>
       </Link>
-      <button type="button" className="ui-secondary lg:hidden !p-2" aria-label={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-navigation" onClick={()=>setOpen(v=>!v)}>{open?<X size={19}/>:<Menu size={19}/>}</button>
+      <button type="button" className="ui-secondary mobile-nav-toggle !p-2" aria-label={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-navigation" onClick={()=>setOpen(v=>!v)}>{open?<X size={19}/>:<Menu size={19}/>}</button>
     </div>
     <nav id="workspace-navigation" aria-label="Main navigation" className={(open?'block':'hidden')+' lg:block px-3 py-4 lg:py-5 space-y-5'}>
       {groups.map(group=><div key={group}>
