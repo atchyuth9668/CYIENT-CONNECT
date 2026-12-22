@@ -35,7 +35,7 @@ function SchoolHistory(){
  const current=data.assignments.filter(a=>!a.ended_on)
  const reportLink='/dashboard/reports?school='+encodeURIComponent(s.id)+(trainerId?'&trainer='+encodeURIComponent(trainerId):'')
  return <div className="space-y-6">
-  <Link href="/dashboard/schools" className="text-sm font-medium text-indigo-600">← Back to schools & staff</Link>
+  <Link href="/dashboard/schools" className="text-sm font-medium text-indigo-600">← Back to schools</Link>
   <div className="flex flex-wrap justify-between gap-3 items-start"><div>
     <p className="text-sm text-slate-500">{s.code}{s.city?' · '+s.city:''}</p>
     <h1 className="font-bold text-3xl mt-1">{s.name}</h1>

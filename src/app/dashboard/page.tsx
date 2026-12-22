@@ -10,7 +10,7 @@ import { School, UsersRound, CalendarDays, ClipboardList, ChevronRight, RefreshC
 const metricDetails = {
   'Active schools': { icon: School, href: '/dashboard/schools' },
   'Assigned schools': { icon: School, href: '/dashboard/roster' },
-  'Active trainers': { icon: UsersRound, href: '/dashboard/schools' },
+  'Active trainers': { icon: UsersRound, href: '/dashboard/trainers' },
   'Pending leave': { icon: CalendarDays, href: '/dashboard/leave' },
   'Open issues': { icon: ClipboardList, href: '/dashboard/issues' },
 }

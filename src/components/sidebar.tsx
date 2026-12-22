@@ -8,7 +8,8 @@ import type { Role } from '@/types/database'
 
 export const navItems = [
   { name: 'Overview', href: '/dashboard', icon: LayoutDashboard, roles: ['admin','trainer','service_provider'], group: 'Overview' },
-  { name: 'Schools & staff', href: '/dashboard/schools', icon: School, roles: ['admin'], group: 'Directory' },
+  { name: 'Schools', href: '/dashboard/schools', icon: School, roles: ['admin'], group: 'Directory' },
+  { name: 'Trainers', href: '/dashboard/trainers', icon: UsersRound, roles: ['admin'], group: 'Directory' },
   { name: 'Service providers', href: '/dashboard/service-providers', icon: Wrench, roles: ['admin'], group: 'Directory' },
   { name: 'Classes & students', href: '/dashboard/roster', icon: GraduationCap, roles: ['admin','trainer'], group: 'Directory' },
   { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin','trainer'], group: 'Operations' },
