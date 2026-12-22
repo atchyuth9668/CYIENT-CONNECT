@@ -83,7 +83,7 @@ export async function permanentlyDeleteSchool(id:string,confirmationCode:string)
     if(profile.role!=='admin')throw new Error('Administrator access required.')
     if(typeof confirmationCode!=='string'||!confirmationCode)throw new Error('Enter the school code to confirm permanent deletion.')
     const {error}=await supabase.rpc('purge_archived_school',{target_id:id,confirmation_code:confirmationCode})
-    if(error)throw new Error(error.message)
+    if(error)throw new Error(error.code==='23503'?'This school has linked historical data, including robotics sessions. Keep it archived.':error.message)
     return {success:true}
   }catch(e){return {success:false,error:message(e)}}
 }
@@ -102,7 +102,7 @@ export async function permanentlyDeleteStaff(id:string,confirmationText:string){
     if(profile.role!=='admin')throw new Error('Administrator access required.')
     if(typeof confirmationText!=='string'||!confirmationText)throw new Error('Enter the staff email or name to confirm permanent deletion.')
     const {error}=await supabase.rpc('purge_archived_staff',{target_id:id,confirmation_text:confirmationText})
-    if(error)throw new Error(error.message)
+    if(error)throw new Error(error.code==='23503'?'This trainer has linked historical data, including robotics sessions. Keep the profile archived.':error.message)
     return {success:true}
   }catch(e){return {success:false,error:message(e)}}
 }

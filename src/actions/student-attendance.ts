@@ -25,3 +25,12 @@ export async function getStudentsByClass(classId:string) {
   const {supabase}=await getAuthenticatedStaff()
   return supabase.from('students').select('*').eq('class_id',classId).eq('is_active',true).is('deleted_at',null).order('full_name')
 }
+
+export async function getLegacyAttendancePage(schoolId:string,classId:string,date:string,page:number){
+  const {supabase,profile}=await getAuthenticatedStaff()
+  if(!(profile.role==='admin'||profile.role==='trainer'&&profile.school_id===schoolId)||!Number.isInteger(page)||page<0||page>100000)throw new Error('Not authorized.')
+  const size=25
+  const {data,error,count}=await supabase.from('student_attendance').select('id,status,student:students(full_name,roll_number)',{count:'exact'}).eq('school_id',schoolId).eq('class_id',classId).eq('attendance_date',date).order('id').range(page*size,page*size+size-1)
+  if(error)throw new Error('Could not load historical attendance.')
+  return {rows:(data||[]) as unknown as {id:string;status:string;student:{full_name:string;roll_number:string|null}|null}[],count:count||0,pageSize:size}
+}

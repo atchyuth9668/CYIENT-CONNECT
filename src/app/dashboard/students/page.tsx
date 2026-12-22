@@ -1,23 +1,99 @@
 'use client'
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState,type FormEvent} from 'react'
 import Link from 'next/link'
-import {BarChart3} from 'lucide-react'
+import {BarChart3,Plus,Clock,CheckCircle2,CalendarDays,ChevronLeft,ChevronRight} from 'lucide-react'
 import {useStaff} from '@/components/staff-context'
 import {useSchools} from '@/components/use-schools'
 import {getClasses} from '@/actions/management'
-import {getStudentAttendance,getStudentsByClass,markStudentAttendance} from '@/actions/student-attendance'
-const field='border border-slate-300 rounded-lg p-2.5 w-full'
+import {getSessionRoster,getRoboticsSessions,getRoboticsSessionDetail,saveRoboticsSession} from '@/actions/robotics-sessions'
+import {completeMarks,statuses,type SessionRow,type SessionStudent,type SessionStatus} from '@/lib/robotics-sessions'
+import {istToday} from '@/lib/student-analytics'
+const field='w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm'
+const panel='bg-white border border-slate-200 rounded-xl p-4 sm:p-6'
+const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wrong. Please retry.'
+const formatDate=(date:string)=>new Date(date+'T00:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+type Draft={id:string;date:string;duration:string;topic:string;remarks:string;editing:boolean;expectedUpdatedAt:string|null}
+type Detail=Awaited<ReturnType<typeof getRoboticsSessionDetail>>
+const emptyDraft=():Draft=>({id:crypto.randomUUID(),date:istToday(),duration:'',topic:'',remarks:'',editing:false,expectedUpdatedAt:null})
+
 export default function StudentAttendancePage(){
- const profile=useStaff();const {schools,schoolId,setSchoolId,schoolError}=useSchools()
- const [classes,setClasses]=useState<any[]>([]),[rows,setRows]=useState<any[]>([]),[attendance,setAttendance]=useState<any[]>([])
- const [classId,setClassId]=useState(''),[date,setDate]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
- useEffect(()=>setDate(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})),[])
- useEffect(()=>{let live=true;setClasses([]);setClassId('');setRows([]);setAttendance([]);if(schoolId)getClasses(schoolId).then(r=>{if(!live)return;if(r.error)throw new Error(r.error.message);setClasses(r.data||[])}).catch(e=>{if(live)setNotice('Error: '+e.message)});return()=>{live=false}},[schoolId])
- useEffect(()=>{let live=true;setRows([]);setAttendance([]);if(schoolId&&classId&&date){setBusy(true);Promise.all([getStudentsByClass(classId),getStudentAttendance(schoolId,classId,date)]).then(([a,b])=>{if(!live)return;if(a.error||b.error)throw new Error(a.error?.message||b.error?.message);setRows(a.data||[]);setAttendance(b.data||[])}).catch(e=>{if(live)setNotice('Error: '+e.message)}).finally(()=>{if(live)setBusy(false)})}else setBusy(false);return()=>{live=false}},[schoolId,classId,date])
- async function mark(id:string,status:'present'|'late'|'absent'){setBusy(true);setNotice('');try{const r=await markStudentAttendance(schoolId,classId,id,date,status,profile.id);if(!r.success||!r.data)throw new Error(r.error);setAttendance(prev=>[...prev.filter(x=>x.student_id!==id),r.data]);setNotice('Attendance saved.')}catch(e){setNotice('Error: '+(e instanceof Error?e.message:String(e)))}finally{setBusy(false)}}
- if(profile.role==='service_provider')return <p>Attendance access requires a trainer or administrator.</p>
- return <div className="space-y-5"><header className="flex flex-wrap justify-between gap-3 items-center"><h1 className="text-2xl font-bold">Student attendance</h1>{profile.role==='admin'&&<Link href={'/dashboard/roster/analytics'+(schoolId?'?school='+encodeURIComponent(schoolId):'')} className="ui-primary"><BarChart3 size={16}/> Attendance analytics</Link>}</header>{(notice||schoolError)&&<p role="status" className="rounded-lg p-3 bg-slate-100">{notice||schoolError}</p>}
- <section className="bg-white border rounded-xl p-5"><div className="grid sm:grid-cols-3 gap-4 mb-5"><label>School<select className={field} disabled={busy} value={schoolId} onChange={e=>setSchoolId(e.target.value)}><option value="">Select school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Class<select className={field} disabled={busy||!schoolId} value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Date<input type="date" className={field} disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label></div>
- {busy?<p role="status">Loading / saving…</p>:!classId?<p className="text-slate-500 py-4">Select a school and class to view attendance. <Link href="/dashboard/roster" className="text-indigo-600">Manage roster</Link></p>:rows.length===0?<p className="text-slate-500">No active students in this class. <Link className="text-indigo-600" href="/dashboard/roster">Add students</Link></p>:null}
- <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-left text-slate-500"><tr><th className="p-3">Roll no.</th><th className="p-3">Student</th><th className="p-3">Attendance</th></tr></thead><tbody>{rows.map(s=><tr key={s.id} className="border-t"><td className="p-3">{s.roll_number||'—'}</td><td className="p-3 font-medium">{s.full_name}</td><td className="p-3"><div className="flex gap-2">{(['present','late','absent'] as const).map(status=><button type="button" disabled={busy} aria-pressed={attendance.some(a=>a.student_id===s.id&&a.status===status)} key={status} onClick={()=>mark(s.id,status)} className={'capitalize border rounded-lg py-1.5 px-3 disabled:opacity-60 '+(attendance.some(a=>a.student_id===s.id&&a.status===status)?status==='present'?'bg-emerald-50 border-emerald-500 text-emerald-800':status==='late'?'bg-amber-50 border-amber-500 text-amber-800':'bg-red-50 border-red-400 text-red-800':'bg-white border-slate-200')}>{status}</button>)}</div></td></tr>)}</tbody></table></div></section></div>
+ const profile=useStaff(),{schools,schoolId,setSchoolId,schoolError}=useSchools()
+ const [classes,setClasses]=useState<{id:string;name:string}[]>([])
+ const [classId,setClassId]=useState(''),[dateFilter,setDateFilter]=useState(''),[page,setPage]=useState(0),[revision,setRevision]=useState(0)
+ const [result,setResult]=useState<Awaited<ReturnType<typeof getRoboticsSessions>>|null>(null),[listError,setListError]=useState(''),[listLoading,setListLoading]=useState(false)
+ const [draft,setDraft]=useState<Draft|null>(null),[roster,setRoster]=useState<SessionStudent[]>([]),[marks,setMarks]=useState<Record<string,SessionStatus>>({})
+ const [rosterLoading,setRosterLoading]=useState(false),[rosterError,setRosterError]=useState(''),[rosterRevision,setRosterRevision]=useState(0)
+ const [detail,setDetail]=useState<Detail|null>(null),[detailLoading,setDetailLoading]=useState(false)
+ const [saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('')
+ const formRef=useRef<HTMLFormElement>(null)
+ const detailRef=useRef<HTMLDivElement>(null)
+ const requestRef=useRef(0)
+ useEffect(()=>{let live=true;setClasses([]);setClassId('');setPage(0);setDetail(null);setDraft(null);if(schoolId)getClasses(schoolId).then(({data,error})=>{if(!live)return;if(error)throw new Error(error.message);setClasses(data||[])}).catch(e=>{if(live)setError(errorMessage(e))});return()=>{live=false}},[schoolId])
+ useEffect(()=>{let live=true;setResult(null);setListError('');setListLoading(!!schoolId);if(schoolId&&profile.role!=='service_provider')getRoboticsSessions(schoolId,classId,page,dateFilter||undefined).then(r=>{if(live)setResult(r)}).catch(e=>{if(live)setListError(errorMessage(e))}).finally(()=>{if(live)setListLoading(false)});return()=>{live=false}},[schoolId,classId,dateFilter,page,revision,profile.role])
+ const creating=!!draft&&!draft.editing
+ useEffect(()=>{let live=true;if(!creating)return;setRoster([]);setMarks({});setRosterError('');setRosterLoading(!!schoolId&&!!classId);if(schoolId&&classId)getSessionRoster(schoolId,classId).then(r=>{if(live)setRoster(r)}).catch(e=>{if(live)setRosterError(errorMessage(e))}).finally(()=>{if(live)setRosterLoading(false)});return()=>{live=false}},[creating,schoolId,classId,rosterRevision])
+ useEffect(()=>{if(draft)formRef.current?.scrollIntoView({block:'nearest'})},[draft?.id])
+ useEffect(()=>{if(detail)detailRef.current?.scrollIntoView({block:'nearest'})},[detail?.session.id])
+ function openNew(){setError('');setNotice('');setDetail(null);setRoster([]);setMarks({});setDraft(emptyDraft())}
+ function cancel(){setDraft(null);setRoster([]);setMarks({});setRosterError('');setError('')}
+ async function openDetail(s:SessionRow,edit=false){
+   const request=++requestRef.current;setError('');setNotice('');setDetailLoading(true);setDetail(null)
+   try{
+     const data=await getRoboticsSessionDetail(schoolId,s.id)
+     if(request!==requestRef.current)return
+     if(edit){
+       setClassId(s.class_id);setPage(0);setRoster(data.roster);setMarks(Object.fromEntries(data.roster.flatMap(r=>r.status?[[r.student_id,r.status]]:[])))
+       setRosterLoading(false);setRosterError('')
+       setDraft({id:s.id,date:data.session.session_date,duration:String(data.session.duration_minutes),topic:data.session.topic,remarks:data.session.remarks,editing:true,expectedUpdatedAt:data.session.updated_at})
+     }else setDetail(data)
+   }catch(e){if(request===requestRef.current)setError(errorMessage(e))}finally{if(request===requestRef.current)setDetailLoading(false)}
+ }
+ async function save(e:FormEvent){
+   e.preventDefault();if(!draft||!completeMarks(roster,marks)||saving)return;setSaving(true);setError('');setNotice('')
+   try{
+     const res=await saveRoboticsSession({id:draft.id,schoolId,classId,date:draft.date,duration:Number(draft.duration),topic:draft.topic,remarks:draft.remarks,
+       marks:roster.map(s=>({student_id:s.student_id,status:marks[s.student_id]})),editing:draft.editing,expectedUpdatedAt:draft.expectedUpdatedAt})
+     if(!res.success)throw new Error(res.error)
+     setNotice(res.alreadySaved?'This session was already saved. View it in session history.':draft.editing?'Session corrected successfully.':'Robotics session and attendance saved successfully.')
+     setDraft(null);setRoster([]);setMarks({});setPage(0);setDateFilter('');setRevision(r=>r+1)
+   }catch(e){setError(errorMessage(e))}finally{setSaving(false)}
+ }
+ const count=roster.filter(s=>marks[s.student_id]).length
+ const locked=saving||detailLoading
+ if(profile.role==='service_provider')return <p role="alert">Attendance access requires a trainer or administrator.</p>
+ return <div className="space-y-5">
+   <header className="flex flex-wrap justify-between items-center gap-3"><div><h1>Robotics sessions</h1><p className="text-sm text-slate-500 mt-1">Completed sessions and student attendance</p></div><div className="flex flex-wrap gap-2"><Link href="/dashboard/students/legacy" className="ui-secondary">Legacy attendance</Link>{profile.role==='admin'?<Link className="ui-primary" href={'/dashboard/roster/analytics'+(schoolId?'?school='+encodeURIComponent(schoolId):'')}><BarChart3 size={16}/> Session analytics</Link>:!draft&&<button type="button" className="ui-primary" onClick={openNew} disabled={!schoolId||locked}><Plus size={17}/> Record session</button>}</div></header>
+   {notice&&<p role="status" className="bg-emerald-50 text-emerald-800 rounded-lg p-4 flex gap-2 items-center"><CheckCircle2 size={18}/>{notice}</p>}
+   {(error||schoolError)&&<p role="alert" className="bg-red-50 text-red-800 rounded-lg p-4">{error||schoolError}</p>}
+   <section className={panel}><div className="grid sm:grid-cols-3 gap-4">
+   <label className="text-sm font-medium">School<select className={field+' mt-1'} value={schoolId} disabled={locked||!!draft||profile.role==='trainer'} onChange={e=>{setSchoolId(e.target.value);setClassId('');setPage(0);setDetail(null)}}><option value="">Select school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+   <label className="text-sm font-medium">Class<select className={field+' mt-1'} value={classId} disabled={locked||!schoolId||!!draft} onChange={e=>{setClassId(e.target.value);setPage(0);setDetail(null)}}><option value="">{draft?'Select class':'All classes'}</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+   <label className="text-sm font-medium">History date (optional)<input type="date" className={field+' mt-1'} value={dateFilter} disabled={locked} onChange={e=>{setDateFilter(e.target.value);setPage(0);setDetail(null)}}/></label>
+   </div></section>
+   {draft&&<form ref={formRef} className={panel+' space-y-5 scroll-mt-24'} onSubmit={save}>
+     <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">{draft.editing?'Correct session':'Record completed session'}</h2><button type="button" className="ui-secondary" disabled={saving} onClick={cancel}>Cancel</button></div>
+     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+       <label className="text-sm font-medium">Class<select required value={classId} disabled={saving||draft.editing} className={field+' mt-1'} onChange={e=>{setClassId(e.target.value);setPage(0);setRoster([]);setMarks({})}}><option value="">Select class</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+       <label className="text-sm font-medium">Session date<input type="date" required max={istToday()} value={draft.date} disabled={saving} className={field+' mt-1'} onChange={e=>setDraft(d=>d&&({...d,date:e.target.value}))}/></label>
+       <label className="text-sm font-medium">Duration (minutes)<input type="number" required min={1} max={1440} step={1} placeholder="e.g. 45" value={draft.duration} disabled={saving} className={field+' mt-1'} onChange={e=>setDraft(d=>d&&({...d,duration:e.target.value}))}/></label>
+       <label className="sm:col-span-2 lg:col-span-3 text-sm font-medium">Topic / activity<input required maxLength={250} placeholder="e.g. Arduino LED blink activity" value={draft.topic} disabled={saving} className={field+' mt-1'} onChange={e=>setDraft(d=>d&&({...d,topic:e.target.value}))}/></label>
+       <label className="sm:col-span-2 lg:col-span-3 text-sm font-medium">Remarks (optional)<textarea rows={2} maxLength={2000} value={draft.remarks} disabled={saving} className={field+' mt-1'} onChange={e=>setDraft(d=>d&&({...d,remarks:e.target.value}))}/></label>
+     </div>
+     <div className="pt-4 border-t border-slate-100">
+       <div className="flex flex-wrap justify-between items-center gap-3 mb-3"><div><h3 className="font-semibold">Student attendance</h3><p className="text-sm text-slate-500">{count} of {roster.length} marked</p></div><button type="button" className="ui-secondary" disabled={!roster.length||rosterLoading||saving} onClick={()=>setMarks(Object.fromEntries(roster.map(s=>[s.student_id,'present'])))}>Mark all present</button>{!draft.editing&&classId&&<button type="button" className="ui-secondary" disabled={rosterLoading||saving} onClick={()=>{if(!count||window.confirm('Reloading clears the attendance marks currently entered. Continue?'))setRosterRevision(r=>r+1)}}>Reload roster</button>}</div>
+       {rosterError?<p role="alert" className="text-red-700 text-sm">{rosterError} <button type="button" className="underline" onClick={()=>setRosterRevision(r=>r+1)}>Retry</button></p>:rosterLoading?<p role="status">Loading student roster…</p>:!classId?<p className="text-sm text-slate-500">Choose a class to load students.</p>:!roster.length?<p className="text-sm text-slate-500">No active students. <Link href="/dashboard/roster" className="text-indigo-600">Manage roster</Link></p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{['Roll no.','Student','Attendance'].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead>
+       <tbody className="divide-y divide-slate-100">{roster.map(s=><tr key={s.student_id}><td className="p-3">{s.roll_number||'—'}</td><td className="p-3 font-medium">{s.student_name}</td><td className="p-3"><div className="flex flex-wrap gap-1.5">{statuses.map(status=><button type="button" aria-pressed={marks[s.student_id]===status} disabled={saving} key={status} onClick={()=>setMarks(m=>({...m,[s.student_id]:status}))} className={'capitalize border rounded-lg px-3 py-1.5 text-sm '+(marks[s.student_id]===status?(status==='present'?'bg-emerald-50 border-emerald-500 text-emerald-800':status==='late'?'bg-amber-50 border-amber-500 text-amber-800':'bg-red-50 border-red-400 text-red-800'):'bg-white border-slate-200')}>{status}</button>)}</div></td></tr>)}</tbody></table></div>}
+       {roster.length>0&&<p className="mt-3 text-sm text-slate-600">{Object.values(marks).filter(s=>s==='present').length} present · {Object.values(marks).filter(s=>s==='late').length} late · {Object.values(marks).filter(s=>s==='absent').length} absent</p>}
+     </div>
+     <div className="flex flex-wrap justify-between items-center gap-3 border-t pt-4"><p className="text-xs text-slate-500">{completeMarks(roster,marks)?'All students marked.':'Mark every student before saving.'}</p><button className="ui-primary" disabled={saving||rosterLoading||!classId||!completeMarks(roster,marks)} type="submit">{saving?'Saving session…':draft.editing?'Save correction':'Save session & attendance'}</button></div>
+   </form>}
+   {detailLoading&&<p role="status" className="text-slate-500">Loading session…</p>}
+   {detail&&<section className={panel+' scroll-mt-24'} ref={detailRef}><div className="flex justify-between items-start gap-3"><div><h2 className="text-lg font-semibold">{detail.session.topic}</h2><p className="text-sm text-slate-500">{detail.session.class_name} · {formatDate(detail.session.session_date)} · {detail.session.duration_minutes} min · {detail.session.trainer_name}</p></div><button className="ui-secondary" onClick={()=>setDetail(null)}>Close</button></div>
+   {detail.session.remarks&&<p className="mt-3 text-sm whitespace-pre-wrap">{detail.session.remarks}</p>}<div className="overflow-x-auto mt-4"><table className="w-full text-sm text-left"><thead className="bg-slate-50"><tr>{['Roll no.','Student','Status'].map(h=><th className="p-3" scope="col" key={h}>{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{detail.roster.map(s=><tr key={s.student_id}><td className="p-3">{s.roll_number||'—'}</td><td className="p-3 font-medium">{s.student_name}</td><td className="p-3 capitalize">{s.status}</td></tr>)}</tbody></table></div></section>}
+   <section className={panel}><div className="flex items-center justify-between gap-3 mb-4"><h2 className="font-semibold text-lg">Session history</h2><button type="button" className="ui-secondary" onClick={()=>setRevision(r=>r+1)} disabled={listLoading}>Refresh</button></div>
+   {listError?<p role="alert" className="text-red-700">{listError}</p>:listLoading?<p role="status" className="text-slate-500">Loading sessions…</p>:!schoolId?<p className="text-slate-500">Select a school.</p>:!result?.rows.length?<p className="text-slate-500 py-6">No completed sessions for this selection.</p>:<>
+     <div className="overflow-x-auto"><table className="w-full text-sm text-left min-w-[800px]"><thead className="bg-slate-50 text-slate-600"><tr>{['Date','Class / topic','Trainer','Duration','Attended / roster','Actions'].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{result.rows.map(s=><tr key={s.id}><td className="p-3 whitespace-nowrap"><span className="flex gap-1.5 items-center"><CalendarDays size={15}/>{formatDate(s.session_date)}</span></td><td className="p-3"><div className="font-semibold">{s.class_name}</div><div className="text-slate-500 max-w-xs break-words">{s.topic}</div></td><td className="p-3">{s.trainer_name}</td><td className="p-3"><span className="flex gap-1.5 items-center"><Clock size={15}/>{s.duration_minutes} min</span></td><td className="p-3">{s.present_count+s.late_count} / {s.present_count+s.late_count+s.absent_count}</td><td className="p-3"><div className="flex flex-wrap gap-3"><button type="button" disabled={locked||!!draft} className="text-indigo-600 font-medium disabled:opacity-40" onClick={()=>void openDetail(s)}>View</button>{profile.role==='trainer'&&s.trainer_id===profile.id&&classes.some(c=>c.id===s.class_id)&&<button disabled={locked||!!draft} className="text-indigo-600 font-medium disabled:opacity-40" type="button" onClick={()=>void openDetail(s,true)}>Correct</button>}</div></td></tr>)}</tbody></table></div>
+     <div className="flex flex-wrap justify-between items-center gap-3 mt-4"><p className="text-sm text-slate-500">{result.count} sessions</p><div className="flex gap-2 items-center"><button type="button" className="ui-secondary" disabled={!page} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={16}/> Previous</button><button type="button" className="ui-secondary" disabled={(page+1)*result.pageSize>=result.count} onClick={()=>setPage(p=>p+1)}>Next <ChevronRight size={16}/></button></div></div>
+   </>}</section>
+ </div>
 }

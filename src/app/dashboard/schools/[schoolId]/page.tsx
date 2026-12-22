@@ -8,7 +8,7 @@ import {assignmentStatus,assignmentDateNote} from '@/lib/trainer-history'
 
 type Overview=Awaited<ReturnType<typeof getSchoolOverview>>
 type Records=Awaited<ReturnType<typeof getSchoolRecords>>
-const tabs=[['trainer','Trainer attendance'],['student','Student attendance'],['leave','Leave requests'],['issues','Issue reports']] as const
+const tabs=[['trainer','Trainer attendance'],['session','Robotics sessions'],['student','Legacy attendance'],['leave','Leave requests'],['issues','Issue reports']] as const
 type Tab=typeof tabs[number][0]
 const card='rounded-xl border border-slate-200 bg-white p-5'
 const statusStyle=(status:string)=>status==='Current'?'bg-emerald-50 text-emerald-700':status==='Transferred'?'bg-blue-50 text-blue-700':'bg-slate-100 text-slate-700'
@@ -42,9 +42,9 @@ function SchoolHistory(){
     <span className={'inline-block mt-2 text-xs rounded-full px-2.5 py-1 font-medium '+(s.is_active&&!s.deleted_at?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-700')}>{s.deleted_at?'Deleted':s.is_active?'Active':'Inactive'}</span>
     {s.address&&<p className="mt-2 text-sm text-slate-600">{s.address}</p>}
     {s.maps_url?.startsWith('https://')&&<a href={s.maps_url} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 mt-1 inline-block">Open school map</a>}
-   </div><div className="flex flex-wrap gap-2"><Link href={'/dashboard/roster/analytics?school='+encodeURIComponent(s.id)} className="ui-secondary">Student attendance analytics</Link><Link href={reportLink} className="ui-primary">View reports</Link></div></div>
+   </div><div className="flex flex-wrap gap-2"><Link href={'/dashboard/roster/analytics?school='+encodeURIComponent(s.id)} className="ui-secondary">Session analytics</Link><Link href={reportLink} className="ui-primary">View reports</Link></div></div>
   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-   {([['Current trainers',metrics.currentTrainers],['Former trainers',metrics.formerTrainers],['Active students',metrics.activeStudents],['Active classes',metrics.activeClasses],['Trainer attendance records',metrics.trainerAttendance],['Student attendance records',metrics.studentAttendance],['Leave requests',metrics.leaveRequests],['Issue reports',metrics.issues]] as const).map(([label,value])=><div key={label} className={card}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold">{value}</p></div>)}
+   {([['Current trainers',metrics.currentTrainers],['Former trainers',metrics.formerTrainers],['Active students',metrics.activeStudents],['Active classes',metrics.activeClasses],['Trainer attendance records',metrics.trainerAttendance],['Robotics sessions',metrics.roboticsSessions],['Legacy attendance records',metrics.studentAttendance],['Leave requests',metrics.leaveRequests],['Issue reports',metrics.issues]] as const).map(([label,value])=><div key={label} className={card}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold">{value}</p></div>)}
   </div>
   <section className={card}><h2 className="text-lg font-semibold mb-3">Current trainers</h2>
    {current.length?<div className="grid gap-3 md:grid-cols-2">{current.map(a=><div className="rounded-lg bg-slate-50 p-4" key={a.id}><p className="font-semibold">{a.trainer?.full_name||'Unknown trainer'}</p><p className="text-sm text-slate-600 mt-1">{a.trainer?.phone||'No mobile number'}{a.trainer?.email?' · '+a.trainer.email:''}</p><p className="text-xs text-slate-500 mt-2">Joined: {a.started_on}{assignmentDateNote(a)?' (estimated)':''}</p></div>)}</div>:<p className="text-sm text-slate-500">No trainer currently assigned.</p>}

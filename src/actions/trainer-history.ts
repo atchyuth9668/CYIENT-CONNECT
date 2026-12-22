@@ -53,7 +53,7 @@ export async function getTrainerOptions(schoolId:string){
 
 export async function getSchoolOverview(schoolId:string){
   const supabase=await admin()
-  const [school,assignments,trainers,students,classes,trainerAttendance,studentAttendance,leave,issues]=await Promise.all([
+  const [school,assignments,trainers,students,classes,trainerAttendance,studentAttendance,roboticsSessions,leave,issues]=await Promise.all([
     supabase.from('schools').select('*').eq('id',schoolId).single(),
     getSchoolAssignments(schoolId),
     supabase.from('staff_profiles').select('id',{count:'exact',head:true}).eq('school_id',schoolId).eq('role','trainer').eq('is_active',true).is('deleted_at',null),
@@ -61,20 +61,21 @@ export async function getSchoolOverview(schoolId:string){
     supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_id',schoolId).eq('is_active',true).is('deleted_at',null),
     supabase.from('trainer_attendance').select('id',{count:'exact',head:true}).eq('school_id',schoolId),
     supabase.from('student_attendance').select('id',{count:'exact',head:true}).eq('school_id',schoolId),
+    supabase.from('robotics_sessions').select('id',{count:'exact',head:true}).eq('school_id',schoolId),
     supabase.from('leave_requests').select('id',{count:'exact',head:true}).eq('school_id',schoolId).is('deleted_at',null),
     supabase.from('issue_reports').select('id',{count:'exact',head:true}).eq('school_id',schoolId).is('deleted_at',null)
   ])
-  const failure=[school,trainers,students,classes,trainerAttendance,studentAttendance,leave,issues].find(r=>r.error)?.error
+  const failure=[school,trainers,students,classes,trainerAttendance,studentAttendance,roboticsSessions,leave,issues].find(r=>r.error)?.error
   if(failure||!school.data)throw new Error(failure?.message||'School not found.')
   const currentIds=new Set(assignments.filter(a=>!a.ended_on).map(a=>a.trainer_id))
   return {school:school.data as School,assignments,metrics:{
     currentTrainers:trainers.count||0,formerTrainers:new Set(assignments.filter(a=>a.ended_on&&!currentIds.has(a.trainer_id)).map(a=>a.trainer_id)).size,
     activeStudents:students.count||0,activeClasses:classes.count||0,trainerAttendance:trainerAttendance.count||0,
-    studentAttendance:studentAttendance.count||0,leaveRequests:leave.count||0,issues:issues.count||0
+    studentAttendance:studentAttendance.count||0,roboticsSessions:roboticsSessions.count||0,leaveRequests:leave.count||0,issues:issues.count||0
   }}
 }
 
-type RecordKind='trainer'|'student'|'leave'|'issues'
+type RecordKind='trainer'|'student'|'session'|'leave'|'issues'
 export async function getSchoolRecords(schoolId:string,kind:RecordKind,trainerId:string,page:number){
   const supabase=await admin()
   if(!Number.isInteger(page)||page<0||page>100000)throw new Error('Invalid page.')
@@ -87,6 +88,12 @@ export async function getSchoolRecords(schoolId:string,kind:RecordKind,trainerId
       columns=['Trainer','Check-in (IST)','Check-out (IST)','Status']
       map=r=>[r.trainer?.full_name||'Unknown',fmt(r.check_in_time),fmt(r.check_out_time),r.status]
       dateColumn='check_in_time';break
+    case 'session':
+      query=supabase.from('robotics_sessions').select('*',{count:'exact'}).eq('school_id',schoolId)
+      if(trainerId)query=query.eq('trainer_id',trainerId)
+      columns=['Date','Class','Trainer','Topic','Duration (min)','Present','Late','Absent']
+      map=r=>[r.session_date,r.class_name,r.trainer_name,r.topic,String(r.duration_minutes),String(r.present_count),String(r.late_count),String(r.absent_count)]
+      dateColumn='session_date';break
     case 'student':
       query=supabase.from('student_attendance').select('*,student:students(full_name,roll_number),class:classes(name),trainer:staff_profiles!student_attendance_marked_by_fkey(full_name)',{count:'exact'}).eq('school_id',schoolId)
       if(trainerId)query=query.eq('marked_by',trainerId)
