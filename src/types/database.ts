@@ -86,6 +86,11 @@ export interface TrainerAttendance {
   check_in_latitude?: number | null
   check_in_longitude?: number | null
   check_in_distance_meters?: number | null
+  attendance_date?: string
+  check_out_latitude?: number | null
+  check_out_longitude?: number | null
+  check_out_distance_meters?: number | null
+  check_out_accuracy_meters?: number | null
   status: AttendanceStatus
   geofence_violation: boolean
   gps_permission_denied: boolean

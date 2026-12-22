@@ -86,9 +86,9 @@ export async function getSchoolRecords(schoolId:string,kind:RecordKind,trainerId
     case 'trainer':
       query=supabase.from('trainer_attendance').select('*,trainer:staff_profiles!trainer_attendance_trainer_id_fkey(full_name)',{count:'exact'}).eq('school_id',schoolId)
       if(trainerId)query=query.eq('trainer_id',trainerId)
-      columns=['Trainer','Check-in (IST)','Check-out (IST)','Status']
-      map=r=>[r.trainer?.full_name||'Unknown',fmt(r.check_in_time),fmt(r.check_out_time),r.status]
-      dateColumn='check_in_time';break
+      columns=['Date','Trainer','Actual clock-in (IST)','Actual clock-out (IST)','Raw punch status']
+      map=r=>[r.attendance_date,r.trainer?.full_name||'Unknown',fmt(r.check_in_time),fmt(r.check_out_time),!r.check_in_time&&r.check_out_time?'Missed clock-in':r.status]
+      dateColumn='attendance_date';break
     case 'session':
       query=supabase.from('robotics_sessions').select('*',{count:'exact'}).eq('school_id',schoolId)
       if(trainerId)query=query.eq('trainer_id',trainerId)

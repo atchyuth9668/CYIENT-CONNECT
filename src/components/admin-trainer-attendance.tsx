@@ -96,7 +96,7 @@ export default function AdminTrainerAttendance() {
               <td className="px-4 py-3 tabular-nums">{time(row.check_in_time)}</td>
               <td className="px-4 py-3 tabular-nums">{time(row.check_out_time)}{row.check_out_time && row.check_in_time && date(row.check_out_time) !== date(row.check_in_time) && <p className="text-xs text-slate-500">{date(row.check_out_time)}</p>}{row.check_in_time && !row.check_out_time && <p className="text-xs text-slate-500">Not checked out</p>}</td>
               <td className="px-4 py-3 tabular-nums">{duration(row)}</td>
-              <td className="px-4 py-3"><span className={'inline-block rounded-full px-2.5 py-1 text-xs font-semibold capitalize ' + statusColor}>{row.status}</span>{flagged && <p className="text-xs text-amber-700 mt-1">Location flagged</p>}</td>
+              <td className="px-4 py-3"><span className={'inline-block rounded-full px-2.5 py-1 text-xs font-semibold capitalize ' + statusColor}>{!row.check_in_time&&row.check_out_time?'Missed clock-in':row.status}</span>{flagged && <p className="text-xs text-amber-700 mt-1">Location flagged</p>}</td>
             </tr>
           })}</tbody>
         </table>

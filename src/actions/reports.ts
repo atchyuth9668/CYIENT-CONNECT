@@ -30,7 +30,7 @@ export async function getMonthlyReportData(schoolId:string,month:number,year:num
  const scoped=(query:any,column:string)=>trainerId?query.eq(column,trainerId):query
  const [schoolRes,trainerAttendance,studentAttendance,roboticsSessions,leaveRequests,issueReports,allAssignments]=await Promise.all([
    supabase.from('schools').select('*').eq('id',schoolId).single(),
-   pages(()=>scoped(supabase.from('trainer_attendance').select('*,trainer:staff_profiles!trainer_attendance_trainer_id_fkey(full_name)').eq('school_id',schoolId).gte('check_in_time',start).lt('check_in_time',end),'trainer_id')),
+   pages(()=>scoped(supabase.from('trainer_attendance').select('*,trainer:staff_profiles!trainer_attendance_trainer_id_fkey(full_name)').eq('school_id',schoolId).gte('attendance_date',first).lt('attendance_date',next),'trainer_id')),
    pages(()=>scoped(supabase.from('student_attendance').select('*,student:students(full_name,roll_number),class:classes(name),trainer:staff_profiles!student_attendance_marked_by_fkey(full_name)').eq('school_id',schoolId).gte('attendance_date',first).lt('attendance_date',next),'marked_by')),
    pages(()=>scoped(supabase.from('robotics_sessions').select('*').eq('school_id',schoolId).gte('session_date',first).lt('session_date',next),'trainer_id')),
    pages(()=>scoped(supabase.from('leave_requests').select('*,trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name)').eq('school_id',schoolId).lt('start_date',next).gte('end_date',first).is('deleted_at',null),'trainer_id')),
