@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { signIn } from '@/lib/auth'
-import { Mail, Lock, ShieldCheck, ArrowRight } from 'lucide-react'
+import { Blocks, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
 
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [changed, setChanged] = useState(false)
@@ -30,55 +31,32 @@ export default function LoginPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100">
-      <div className="w-full max-w-md mx-auto p-8 bg-white border border-slate-200 rounded-2xl shadow-lg">
-        <div className="flex justify-center mb-8">
-          <ShieldCheck className="w-12 h-12 text-indigo-600" />
-        </div>
-        <h1 className="text-center text-2xl font-bold">CYIENT AI LABS</h1><p className="text-center text-slate-500 mb-8">Sign in to your training workspace</p>
-        {changed && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">Your password has been changed. Sign in with your new password.</p>}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="relative">
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-9" />
-            <input
-              id="email" autoComplete="username" type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-              placeholder="you@school.edu"
-            />
+  return <main className="auth-shell">
+    <div className="auth-brand">
+      <span className="brand-mark"><Blocks size={27} strokeWidth={1.8} aria-hidden="true"/></span>
+      <div><p className="font-semibold text-xl sm:text-3xl tracking-tight leading-tight">CYIENT AI LABS</p><p className="text-sm text-slate-300 mt-1 sm:mt-3">Training management</p></div>
+    </div>
+    <div className="auth-main">
+      <div className="auth-form">
+        <h1>Sign in</h1>
+        <p className="text-slate-500 mt-2 mb-7">Use your registered email and password.</p>
+        {changed && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">Password changed. Sign in with your new password.</p>}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-2">Email address</label>
+            <input id="email" autoComplete="username" type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com"/>
           </div>
-          <div className="relative">
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-            <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-9" />
-            <input
-              id="password" autoComplete="current-password" type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
-              placeholder="••••••••"
-            />
+          <div>
+            <label htmlFor="password" className="block text-sm font-medium text-slate-700 mb-2">Password</label>
+            <div className="relative"><input id="password" autoComplete="current-password" type={visible?'text':'password'} required value={password} onChange={e=>setPassword(e.target.value)} className="!pr-12"/>
+              <button type="button" aria-label={visible?'Hide password':'Show password'} onClick={()=>setVisible(v=>!v)} className="absolute right-1 top-1 bottom-1 px-3 rounded-lg text-slate-500 hover:bg-slate-100">{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button>
+            </div>
           </div>
-          {error && (
-            <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-md">{error}</p>
-          )}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-indigo-600 text-white py-2 rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-          >
-            {loading ? 'Signing in...' : 'Sign in'}
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          {error&&<p role="alert" className="text-sm text-red-700 bg-red-50 p-3 rounded-lg">{error}</p>}
+          <button type="submit" disabled={loading} className="ui-primary w-full !py-3">{loading?<Loader2 size={17} className="animate-spin"/>:<ArrowRight size={17}/>} {loading?'Signing in…':'Sign in'}</button>
         </form>
-        <p className="text-center text-sm text-gray-600 mt-6">
-          Contact your administrator to create an account.
-        </p>
+        <p className="mt-8 pt-5 border-t border-slate-200 text-sm text-slate-500">Need access? Contact your administrator.</p>
       </div>
     </div>
-  )
+  </main>
 }

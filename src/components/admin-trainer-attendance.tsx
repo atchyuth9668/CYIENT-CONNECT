@@ -63,13 +63,13 @@ export default function AdminTrainerAttendance() {
 
   return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Trainer attendance</h1><p className="text-slate-500 mt-1">View attendance across all schools and trainers, including past assignments.</p></div>
+      <div><h1 className="text-2xl font-bold">Trainer attendance</h1></div>
       <button type="button" className={button} onClick={refresh}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>
     </header>
     <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-labelledby="all-attendance-title">
       <div className="p-4 sm:p-6 border-b border-slate-100">
         <div className="flex flex-wrap justify-between gap-3 items-center">
-          <div className="flex items-center gap-3"><span className="rounded-lg p-2.5 bg-indigo-50 text-indigo-600"><Users size={20} aria-hidden="true"/></span><div><h2 id="all-attendance-title" className="text-lg font-semibold text-slate-900">All trainer attendance</h2><p className="text-sm text-slate-500">{result ? count.toLocaleString('en-IN') + (filtered ? ' matching' : ' total') + ' attendance records' : 'Attendance records'} · Times shown in IST</p></div></div>
+          <div className="flex items-center gap-3"><span className="rounded-lg p-2.5 bg-indigo-50 text-indigo-600"><Users size={20} aria-hidden="true"/></span><div><h2 id="all-attendance-title" className="text-lg font-semibold text-slate-900">Attendance records</h2><p className="text-sm text-slate-500">{result ? count.toLocaleString('en-IN') + (filtered ? ' matching' : ' total') + ' attendance records' : 'Attendance records'} · Times shown in IST</p></div></div>
         </div>
         {optionsError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{optionsError}</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mt-5">
@@ -100,7 +100,7 @@ export default function AdminTrainerAttendance() {
             </tr>
           })}</tbody>
         </table>
-      </div> : <div className="p-10 sm:p-14 text-center"><CalendarDays className="mx-auto text-slate-400 mb-3" size={32} aria-hidden="true"/><h3 className="font-semibold text-slate-700">{filtered ? 'No matching attendance records' : 'No trainer attendance recorded yet'}</h3><p className="mt-1 text-sm text-slate-500">{filtered ? 'Try changing the filters.' : 'Trainer check-ins and check-outs will appear here when they are recorded.'}</p></div>}
+      </div> : <div className="p-10 sm:p-14 text-center"><CalendarDays className="mx-auto text-slate-400 mb-3" size={32} aria-hidden="true"/><h3 className="font-semibold text-slate-700">{filtered ? 'No matching attendance records' : 'No trainer attendance recorded yet'}</h3><p className="mt-1 text-sm text-slate-500">{filtered ? 'Try changing the filters.' : ''}</p></div>}
       {result && count > 0 && <footer className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-slate-100 text-sm text-slate-600"><span>Showing {filters.page * ATTENDANCE_PAGE_SIZE + 1}–{Math.min(count, (filters.page + 1) * ATTENDANCE_PAGE_SIZE)} of {count.toLocaleString('en-IN')}</span><div className="flex items-center gap-2"><button type="button" className={button} disabled={!filters.page} onClick={() => setFilters(f => ({ ...f, page: f.page - 1 }))}><ChevronLeft size={16}/> Previous</button><span>Page {filters.page + 1} of {pages}</span><button type="button" className={button} disabled={filters.page + 1 >= pages} onClick={() => setFilters(f => ({ ...f, page: f.page + 1 }))}>Next <ChevronRight size={16}/></button></div></footer>}
     </section>
   </div>

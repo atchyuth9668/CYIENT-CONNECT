@@ -1,11 +1,11 @@
 {
-  "name": "CYIENT AI LABS - STEM ROBO Training",
+  "name": "CYIENT AI LABS | Training Management",
   "short_name": "CYIENT AI LABS",
-  "description": "Robotics training management across 50 schools",
+  "description": "Training operations, attendance and school support.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#4f46e5",
+  "theme_color": "#235a9f",
   "orientation": "portrait",
   "icons": [
     {

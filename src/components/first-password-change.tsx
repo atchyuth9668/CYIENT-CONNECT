@@ -22,13 +22,13 @@ export default function FirstPasswordChange({name,onSignOut}:{name:string;onSign
  return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-5">
   <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-7 sm:p-8 w-full max-w-md">
    <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 mb-5"><LockKeyhole size={25}/></div>
-   <h1 className="text-2xl text-slate-900 font-bold">Set your new password</h1>
-   <p className="mt-2 text-sm text-slate-600">Welcome, {name}. Your temporary password must be changed before opening your workspace.</p>
+   <h1 className="text-2xl text-slate-900 font-bold">Change temporary password</h1>
+   <p className="mt-2 text-sm text-slate-600">{name}, please set a new password to continue.</p>
    <form onSubmit={submit} className="space-y-4 mt-6">
     <label className="block text-sm font-medium text-slate-700">New password<input type="password" autoComplete="new-password" required minLength={10} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 p-2.5"/><span className="block text-xs text-slate-500 mt-1">At least 10 characters. Do not reuse the temporary password.</span></label>
     <label className="block text-sm font-medium text-slate-700">Confirm new password<input type="password" autoComplete="new-password" required minLength={10} maxLength={72} value={confirm} onChange={e=>setConfirm(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 p-2.5"/></label>
     {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    <button disabled={busy} className="w-full rounded-lg bg-indigo-600 text-white py-2.5 font-medium disabled:opacity-50">{busy?'Updating password…':'Change password and sign in'}</button>
+    <button disabled={busy} className="w-full rounded-lg bg-indigo-600 text-white py-2.5 font-medium disabled:opacity-50">{busy?'Updating password…':'Change password'}</button>
    </form>
    <button disabled={busy} type="button" onClick={async()=>{await onSignOut();router.replace('/login')}} className="w-full text-center text-sm text-slate-600 mt-4 hover:text-indigo-700">Sign out</button>
   </section>

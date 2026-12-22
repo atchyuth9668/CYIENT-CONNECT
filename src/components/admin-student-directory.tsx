@@ -76,15 +76,15 @@ export default function AdminStudentDirectory({ revision }: { revision: number }
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       <div className="px-4 py-5 sm:px-6 border-b border-slate-100">
         <div className="flex flex-wrap gap-3 items-center justify-between">
-          <div><h2 id="student-directory-title" className="text-lg font-semibold text-slate-900">All students</h2><p className="text-sm text-slate-500 mt-1">Browse students across all schools and classes.</p></div>
+          <div><h2 id="student-directory-title" className="text-lg font-semibold text-slate-900">All students</h2></div>
           <button type="button" className={button} onClick={reload}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>
         </div>
         {optionsError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{optionsError}</p>}
         <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-5">
-          <label className="block text-sm font-medium text-slate-700">Filter by school<select className={field + ' mt-1'} value={filters.schoolId} onChange={e => update({ schoolId: e.target.value, classId: '' })}>
+          <label className="block text-sm font-medium text-slate-700">School<select className={field + ' mt-1'} value={filters.schoolId} onChange={e => update({ schoolId: e.target.value, classId: '' })}>
             <option value="">All schools</option>{options?.schools.map(s => <option key={s.id} value={s.id}>{s.name}{s.code ? ' (' + s.code + ')' : ''}{s.deleted_at ? ' · Archived' : !s.is_active ? ' · Inactive' : ''}</option>)}
           </select></label>
-          <label className="block text-sm font-medium text-slate-700">Filter by class<select className={field + ' mt-1'} value={filters.classId} onChange={e => update({ classId: e.target.value })}>
+          <label className="block text-sm font-medium text-slate-700">Class<select className={field + ' mt-1'} value={filters.classId} onChange={e => update({ classId: e.target.value })}>
             <option value="">All classes</option>{classChoices.map(c => <option key={c.id} value={c.id}>{rosterClassLabel(c)}{!filters.schoolId ? ' — ' + (schoolMap.get(c.school_id || '')?.name || 'No school') : ''}{c.deleted_at ? ' · Archived' : !c.is_active ? ' · Inactive' : ''}</option>)}
           </select></label>
           <label className="block text-sm font-medium text-slate-700">Student status<select className={field + ' mt-1'} value={filters.status} onChange={e => update({ status: e.target.value as DirectoryFilters['status'] })}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
@@ -98,7 +98,7 @@ export default function AdminStudentDirectory({ revision }: { revision: number }
           <thead className="bg-slate-50 text-slate-500 border-b border-slate-200"><tr>{['Student name', 'Roll no.', 'School', 'Class', 'Grade / section', 'Status'].map(h => <th scope="col" key={h} className="font-semibold px-4 py-3 sm:px-5 whitespace-nowrap">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {loading ? <tr><td colSpan={6} className="text-center text-slate-500 py-12">Loading students…</td></tr> :
-              !result?.students.length ? <tr><td colSpan={6} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p><p className="text-slate-500 mt-1">{filtered ? 'Try changing or clearing the filters.' : 'Add students to a class using the form below.'}</p></td></tr> :
+              !result?.students.length ? <tr><td colSpan={6} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p><p className="text-slate-500 mt-1">{filtered ? 'Try changing or clearing the filters.' : 'Use Manage classes & students to add records.'}</p></td></tr> :
               result.students.map(s => <tr key={s.id} className="hover:bg-slate-50/70">
                 <td className="px-4 sm:px-5 py-3 font-semibold text-slate-900">{s.full_name}</td>
                 <td className="px-4 sm:px-5 py-3 text-slate-600">{s.roll_number || '—'}</td>

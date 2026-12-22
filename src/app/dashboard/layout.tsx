@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { getCurrentUser, signOut } from '@/lib/auth'
-import { Sidebar } from '@/components/sidebar'
+import { Sidebar, activeNavigation } from '@/components/sidebar'
+import { ChevronRight, LogOut, Loader2 } from 'lucide-react'
 import type { StaffProfile } from '@/types/database'
 import FirstPasswordChange from '@/components/first-password-change'
 import { ProfileContext } from '@/components/staff-context'
@@ -33,22 +34,34 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!profile) return <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
     <div className="bg-white max-w-md w-full p-8 rounded-2xl shadow-sm border border-slate-200">
       <h1 className="text-xl font-bold text-slate-900">CYIENT AI LABS</h1>
-      <p role="status" className="mt-4 text-slate-600">{error || 'Loading your workspace…'}</p>
+      <p role="status" className="mt-4 text-slate-600 flex items-center gap-2">{!error && <Loader2 size={16} className="animate-spin"/>}{error || 'Loading…'}</p>
       {error && <div className="mt-6 flex gap-3"><button className="bg-indigo-600 text-white px-4 py-2 rounded-lg" onClick={() => window.location.reload()}>Retry</button><button onClick={logout} className="px-4 py-2 border rounded-lg">Sign out</button></div>}
     </div>
   </main>
   if(profile.must_change_password)return <FirstPasswordChange name={profile.full_name} onSignOut={logout}/>
-  return <ProfileContext.Provider value={profile}>
-    <div className="min-h-screen bg-slate-50 lg:flex">
+  return <ProfileContext.Provider value={profile}><WorkspaceShell profile={profile} logout={logout} error={error}>{children}</WorkspaceShell></ProfileContext.Provider>
+}
+
+function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;logout:()=>Promise<void>;error:string;children:React.ReactNode}){
+  const current = activeNavigation(usePathname())
+  const roles = {admin:'Administrator',trainer:'Trainer',service_provider:'Service provider'}
+  const initials = profile.full_name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]?.toUpperCase()).join('') || 'U'
+  return <div className="workspace lg:flex">
       <Sidebar role={profile.role} />
       <div className="min-w-0 flex-1">
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
-          <div><p className="font-semibold text-slate-900">{profile.full_name}</p><p className="text-xs uppercase tracking-wide text-slate-500">{profile.role.replace('_',' ')}</p></div>
-          <button onClick={logout} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium hover:bg-slate-50">Sign out</button>
+        <header className="workspace-header flex items-center justify-between gap-3 px-4 sm:px-8 min-h-17 py-3">
+          <nav aria-label="Page location" className="hidden sm:flex items-center text-sm gap-2 min-w-0 text-slate-500">
+            {current.group!=='Overview'&&<><span>{current.group}</span><ChevronRight size={14} aria-hidden="true"/></>}
+            <span className="text-slate-800 font-medium truncate">{current.name}</span>
+          </nav>
+          <div className="flex items-center gap-3 ml-auto min-w-0">
+            <span aria-hidden="true" className="grid place-items-center w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 font-semibold shrink-0">{initials}</span>
+            <div className="min-w-0 text-right leading-tight"><p className="font-semibold text-slate-900 truncate max-w-48" title={profile.full_name}>{profile.full_name}</p><p className="text-xs text-slate-500 mt-0.5">{roles[profile.role]}</p></div>
+            <button type="button" onClick={logout} className="ui-secondary shrink-0 ml-1" aria-label="Sign out"><LogOut size={16} aria-hidden="true"/><span className="hidden sm:inline">Sign out</span></button>
+          </div>
         </header>
         {error && <p role="alert" className="p-4 bg-red-50 text-red-700">{error}</p>}
-        <main className="max-w-[1440px] mx-auto p-4 sm:p-8">{children}</main>
+        <main id="main-content" className="workspace-content">{children}</main>
       </div>
     </div>
-  </ProfileContext.Provider>
 }

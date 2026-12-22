@@ -140,7 +140,7 @@ export default function TrainerCheckIn() {
   const statusColor = hasCheckOut || hasCheckIn ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
   return <div className="space-y-5 max-w-5xl">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Trainer attendance</h1><p className="text-slate-500 mt-1">Check in at your assigned school and track your daily attendance.</p></div>
+      <div><h1 className="text-2xl font-bold">Trainer attendance</h1></div>
       <button type="button" className={button} disabled={loading || busy} onClick={refresh}><RefreshCw aria-hidden="true" size={15}/> Refresh</button>
     </header>
 
@@ -163,7 +163,7 @@ export default function TrainerCheckIn() {
             {busy ? <div role="status" className="rounded-lg bg-indigo-50 px-4 py-3 flex items-center gap-3 text-indigo-800 text-sm"><Loader2 className="animate-spin shrink-0" size={19}/><div className="flex-1"><p className="font-medium">{phase === 'locating' ? 'Finding your precise location…' : 'Verifying school region and recording attendance…'}</p>
               {phase === 'locating' && <><p className="mt-1 text-xs">{bestAccuracy === null ? 'Waiting for a GPS fix' : 'Best GPS accuracy: ±' + meters(bestAccuracy)} · Target: ±{meters(school.max_gps_accuracy_meters)} or better · Up to {secondsLeft}s remaining</p><progress aria-label="GPS search elapsed" className="block mt-2 w-full h-1.5 accent-indigo-600" max={GPS_SEARCH_TIMEOUT_MS / 1000} value={GPS_SEARCH_TIMEOUT_MS / 1000 - secondsLeft}/></>}
               </div></div> :
-              <div className="flex items-start gap-2 text-sm text-slate-600"><ShieldCheck size={18} className="text-indigo-600 shrink-0" aria-hidden="true"/><p>Check in using your current GPS location. Allow location access when prompted and remain inside the school’s allowed radius.</p></div>}
+              <div className="flex items-start gap-2 text-sm text-slate-600"><ShieldCheck size={18} className="text-indigo-600 shrink-0" aria-hidden="true"/><p>Location access is required. Check in within the school’s allowed radius.</p></div>}
             <button disabled={busy} type="button" onClick={checkIn} className="w-full sm:w-auto min-w-48 inline-flex justify-center items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 font-semibold disabled:opacity-60 disabled:cursor-not-allowed">
               {busy?<Loader2 size={19} className="animate-spin"/>:<LocateFixed size={20}/>}
               {phase === 'locating' ? 'Finding location…' : phase === 'verifying' ? 'Verifying…' : 'Check in'}
@@ -179,7 +179,7 @@ export default function TrainerCheckIn() {
       {workspace.history.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left whitespace-nowrap">
         <thead className="text-slate-500 bg-slate-50"><tr>{['Date', 'Check-in', 'Check-out', 'Status'].map(h=><th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">{workspace.history.map(row=><tr key={row.id}><td className="px-4 py-3 font-medium">{date(row.check_in_time || row.created_at)}</td><td className="px-4 py-3 tabular-nums">{time(row.check_in_time)}</td><td className="px-4 py-3 tabular-nums">{time(row.check_out_time)}{row.check_out_time && date(row.check_out_time)!==date(row.check_in_time) && <p className="text-xs text-slate-500">{date(row.check_out_time)}</p>}</td><td className="px-4 py-3"><span className={'capitalize text-xs rounded-full px-2.5 py-1 font-medium '+(row.status==='present'?'bg-emerald-50 text-emerald-700':row.status==='late'?'bg-amber-50 text-amber-700':'bg-red-50 text-red-700')}>{row.status}</span></td></tr>)}</tbody>
-      </table></div>:<div className="p-7 text-center text-slate-500 text-sm">No attendance records yet. Your check-in and check-out history will appear here.</div>}
+      </table></div>:<div className="p-7 text-center text-slate-500 text-sm">No attendance records yet.</div>}
     </section>}
   </div>
 }
