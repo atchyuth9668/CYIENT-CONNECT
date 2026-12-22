@@ -2,6 +2,7 @@
 import { getAuthenticatedStaff, trainerAccountOperation } from '@/lib/server-supabase'
 import { DEFAULT_GPS_ACCURACY_METERS, isValidGpsAccuracyLimit } from '@/lib/gps-settings'
 import { resolveMapsLocation } from '@/lib/maps-location'
+import { classRecord, sameClass } from '@/lib/roster-directory'
 const message=(e:unknown)=>e instanceof Error?e.message:String(e)
 
 export async function getDirectory() {
@@ -143,12 +144,20 @@ export async function getClasses(schoolId:string){
   const {supabase}=await getAuthenticatedStaff()
   return supabase.from('classes').select('*').eq('school_id',schoolId).eq('is_active',true).is('deleted_at',null).order('name')
 }
-export async function saveClass(schoolId:string,name:string,grade:string,section:string) {
+export async function saveClass(schoolId:string,grade:string,section:string) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
     if(profile.role!=='admin' && (profile.role!=='trainer'||profile.school_id!==schoolId)) throw new Error('Not authorized for this school.')
-    if(!name.trim()) throw new Error('Class name required.')
-    const {error}=await supabase.from('classes').insert({school_id:schoolId,name:name.trim(),grade:grade.trim()||null,section:section.trim()||null})
+    const record=classRecord(grade,section)
+    // A previously created class may have a manually entered name. Compare
+    // its grade and section as well as the generated label within this school.
+    for(let offset=0;;offset+=500){
+      const {data,error}=await supabase.from('classes').select('name,grade,section').eq('school_id',schoolId).is('deleted_at',null).order('id').range(offset,offset+499)
+      if(error)throw new Error('Unable to check existing classes. Please retry.')
+      if(data?.some(c=>sameClass(c,record)))throw new Error(record.name+' already exists at this school.')
+      if(!data||data.length<500)break
+    }
+    const {error}=await supabase.from('classes').insert({school_id:schoolId,...record})
     if(error) throw new Error(error.message)
     return {success:true}
   }catch(e){return {success:false,error:message(e)}}

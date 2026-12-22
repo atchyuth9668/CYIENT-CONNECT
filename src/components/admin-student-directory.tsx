@@ -95,16 +95,15 @@ export default function AdminStudentDirectory({ revision }: { revision: number }
       {listError ? <div role="alert" className="p-5 bg-red-50 text-red-700 text-sm">{listError} <button className="ml-2 underline font-medium" onClick={reload}>Retry</button></div> :
       <div className="overflow-x-auto" aria-busy={loading}>
         <table className="w-full text-left text-sm min-w-[720px]">
-          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200"><tr>{['Student name', 'Roll no.', 'School', 'Class', 'Grade / section', 'Status'].map(h => <th scope="col" key={h} className="font-semibold px-4 py-3 sm:px-5 whitespace-nowrap">{h}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200"><tr>{['Student name', 'Roll no.', 'School', 'Class', 'Status'].map(h => <th scope="col" key={h} className="font-semibold px-4 py-3 sm:px-5 whitespace-nowrap">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {loading ? <tr><td colSpan={6} className="text-center text-slate-500 py-12">Loading students…</td></tr> :
-              !result?.students.length ? <tr><td colSpan={6} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p><p className="text-slate-500 mt-1">{filtered ? 'Try changing or clearing the filters.' : 'Use Manage classes & students to add records.'}</p></td></tr> :
+            {loading ? <tr><td colSpan={5} className="text-center text-slate-500 py-12">Loading students…</td></tr> :
+              !result?.students.length ? <tr><td colSpan={5} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p><p className="text-slate-500 mt-1">{filtered ? 'Try changing or clearing the filters.' : 'Use Manage classes & students to add records.'}</p></td></tr> :
               result.students.map(s => <tr key={s.id} className="hover:bg-slate-50/70">
                 <td className="px-4 sm:px-5 py-3 font-semibold text-slate-900">{s.full_name}</td>
                 <td className="px-4 sm:px-5 py-3 text-slate-600">{s.roll_number || '—'}</td>
                 <td className="px-4 sm:px-5 py-3 text-slate-700">{s.school?.name || 'No school'}{s.school?.deleted_at ? <span className="block text-xs text-amber-700">Archived school</span> : s.school?.is_active === false ? <span className="block text-xs text-slate-500">Inactive school</span> : null}</td>
-                <td className="px-4 sm:px-5 py-3 text-slate-700">{s.classroom?.name || 'No class'}{s.classroom?.deleted_at ? <span className="block text-xs text-amber-700">Archived class</span> : s.classroom?.is_active === false ? <span className="block text-xs text-slate-500">Inactive class</span> : null}</td>
-                <td className="px-4 sm:px-5 py-3 text-slate-600">{[s.classroom?.grade, s.classroom?.section].filter(Boolean).join(' / ') || '—'}</td>
+                <td className="px-4 sm:px-5 py-3 text-slate-700">{s.classroom ? rosterClassLabel(s.classroom) : 'No class'}{s.classroom?.deleted_at ? <span className="block text-xs text-amber-700">Archived class</span> : s.classroom?.is_active === false ? <span className="block text-xs text-slate-500">Inactive class</span> : null}</td>
                 <td className="px-4 sm:px-5 py-3"><span className={'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' + (s.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600')}>{s.is_active ? 'Active' : 'Inactive'}</span></td>
               </tr>)}
           </tbody>
