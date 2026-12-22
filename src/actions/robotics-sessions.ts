@@ -1,12 +1,50 @@
 'use server'
 import {getAuthenticatedStaff,StaffAccessError} from '@/lib/server-supabase'
 import {istToday,validRange,type DateRange} from '@/lib/student-analytics'
-import {validSessionInput,validUuid,type SessionInput,type SessionRow,type SessionStudent,type SessionReport} from '@/lib/robotics-sessions'
+import {validSessionInput,validUuid,type SessionInput,type SessionRow,type SessionStudent,type SessionReport,type SessionSchool} from '@/lib/robotics-sessions'
 
 async function schoolClient(schoolId:string){
   const {supabase,profile}=await getAuthenticatedStaff()
   if(!validUuid(schoolId)||!(profile.role==='admin'||profile.role==='trainer'&&profile.school_id===schoolId))throw new Error('Not authorized for this school.')
   return {supabase,profile}
+}
+export async function getSessionSchools():Promise<{success:true;schools:SessionSchool[]}|{success:false;error:string}>{
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin'&&profile.role!=='trainer')return {success:false,error:'Attendance access required.'}
+    if(profile.role==='trainer'&&!profile.school_id)return {success:true,schools:[]}
+    const schools:SessionSchool[]=[]
+    for(let offset=0;;offset+=500){
+      let q=supabase.from('schools').select('id,name,code,is_active,deleted_at')
+      if(profile.role==='trainer')q=q.eq('id',profile.school_id).eq('is_active',true).is('deleted_at',null)
+      const {data,error}=await q.order('name').order('id').range(offset,offset+499)
+      if(error)throw new Error('Could not load schools.')
+      schools.push(...(data||[]) as SessionSchool[])
+      if(!data||data.length<500)break
+    }
+    return {success:true,schools}
+  }catch(e){return {success:false,error:e instanceof StaffAccessError?e.message:'Could not load schools. Please retry.'}}
+}
+export async function beginRoboticsSession(schoolId:string,id:string):Promise<{success:true;id:string;startedAt:string;date:string}|{success:false;error:string}>{
+  try{
+    if(!validUuid(id))return {success:false,error:'Invalid session.'}
+    const {supabase,profile}=await schoolClient(schoolId)
+    if(profile.role!=='trainer')return {success:false,error:'Only trainers can start sessions.'}
+    const {data,error}=await supabase.rpc('begin_robotics_session',{session_key:id,target_school:schoolId})
+    if(error)return {success:false,error:['22023','42501'].includes(error.code)?error.message:'Unable to start the session. Please retry.'}
+    if(!data||data.id!==id||typeof data.started_at!=='string'||!Number.isFinite(Date.parse(data.started_at))||!validRange({from:data.session_date,to:data.session_date}))return {success:false,error:'Start time could not be confirmed. Please retry.'}
+    return {success:true,id,startedAt:data.started_at,date:data.session_date}
+  }catch(e){return {success:false,error:e instanceof StaffAccessError?e.message:'Unable to start the session. Check your connection and retry.'}}
+}
+export async function cancelRoboticsSessionStart(schoolId:string,id:string):Promise<{success:true}|{success:false;error:string}>{
+  try{
+    if(!validUuid(id))return {success:false,error:'Invalid session.'}
+    const {supabase,profile}=await schoolClient(schoolId)
+    if(profile.role!=='trainer')return {success:false,error:'Trainer access required.'}
+    const {error}=await supabase.rpc('cancel_robotics_session_start',{session_key:id,target_school:schoolId})
+    if(error)throw new Error(error.message)
+    return {success:true}
+  }catch(e){return {success:false,error:e instanceof StaffAccessError?e.message:'Could not discard the unsaved session. Please retry.'}}
 }
 export async function getSessionRoster(schoolId:string,classId:string):Promise<SessionStudent[]>{
   const {supabase,profile}=await schoolClient(schoolId)
@@ -35,19 +73,21 @@ export async function saveRoboticsSession(input:SessionInput):Promise<{success:t
 }
 
 export async function getRoboticsSessions(schoolId:string,classId:string,page:number,date?:string){
-  const {supabase}=await schoolClient(schoolId)
+  const {supabase,profile}=await getAuthenticatedStaff()
+  if((schoolId&&!validUuid(schoolId))||!(profile.role==='admin'||profile.role==='trainer'&&!!schoolId&&profile.school_id===schoolId))throw new Error('Not authorized for this school.')
   if((classId&&!validUuid(classId))||!Number.isInteger(page)||page<0||page>100000||date&&!validRange({from:date,to:date}))throw new Error('Invalid filters.')
-  let q=supabase.from('robotics_sessions').select('*',{count:'exact'}).eq('school_id',schoolId)
+  let q=supabase.from('robotics_sessions').select('*,school:schools!robotics_sessions_school_id_fkey(name,code)',{count:'exact'})
+  if(schoolId)q=q.eq('school_id',schoolId)
   if(classId)q=q.eq('class_id',classId)
   if(date)q=q.eq('session_date',date)
   const {data,error,count}=await q.order('session_date',{ascending:false}).order('created_at',{ascending:false}).order('id').range(page*20,page*20+19)
   if(error)throw new Error('Unable to load robotics sessions.')
-  return {rows:(data||[]) as SessionRow[],count:count||0,pageSize:20}
+  return {rows:(data||[]).map(row=>{const school=Array.isArray(row.school)?row.school[0]:row.school;return {...row,school_name:school?.name??null,school_code:school?.code??null} as unknown as SessionRow}),count:count||0,pageSize:20}
 }
 export async function getRoboticsSessionDetail(schoolId:string,id:string){
   const {supabase}=await schoolClient(schoolId)
   if(!validUuid(id))throw new Error('Invalid session.')
-  const {data:session,error}=await supabase.from('robotics_sessions').select('*').eq('id',id).eq('school_id',schoolId).maybeSingle()
+  const {data:session,error}=await supabase.from('robotics_sessions').select('*,school:schools!robotics_sessions_school_id_fkey(name,code)').eq('id',id).eq('school_id',schoolId).maybeSingle()
   if(error||!session)throw new Error('Session not found.')
   const roster:SessionStudent[]=[]
   for(let offset=0;;offset+=500){
@@ -56,7 +96,8 @@ export async function getRoboticsSessionDetail(schoolId:string,id:string){
     roster.push(...(data||[]) as SessionStudent[])
     if(!data||data.length<500)break
   }
-  return {session:session as SessionRow,roster}
+  const school=Array.isArray(session.school)?session.school[0]:session.school
+  return {session:{...session,school_name:school?.name??null,school_code:school?.code??null} as unknown as SessionRow,roster}
 }
 export async function getRoboticsAnalytics(schoolId:string,range:DateRange):Promise<SessionReport>{
   const {supabase,profile}=await schoolClient(schoolId)

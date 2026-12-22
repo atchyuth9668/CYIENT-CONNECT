@@ -1,12 +1,19 @@
 import {attendanceRate,classKey,summarize,validRange,type AnalyticsStudent,type AttendanceCounts,type DateRange} from './student-analytics.ts'
 export type SessionStatus='present'|'late'|'absent'
-export type SessionRow={id:string;school_id:string;class_id:string;trainer_id:string;class_name:string;trainer_name:string;session_date:string;duration_minutes:number;topic:string;remarks:string;present_count:number;late_count:number;absent_count:number;created_at:string;updated_at:string}
+export type SessionRow={id:string;school_id:string;class_id:string;trainer_id:string;class_name:string;trainer_name:string;session_date:string;started_at:string|null;school_name?:string|null;school_code?:string|null;duration_minutes:number;topic:string;remarks:string;present_count:number;late_count:number;absent_count:number;created_at:string;updated_at:string}
 export type SessionStudent={student_id:string;student_name:string;roll_number:string|null;status?:SessionStatus}
 export type SessionInput={id:string;schoolId:string;classId:string;date:string;duration:number;topic:string;remarks:string;marks:{student_id:string;status:SessionStatus}[];editing:boolean;expectedUpdatedAt:string|null}
 export type SessionAnalyticsStudent=AnalyticsStudent&{attended_minutes:number;offered_minutes:number}
 export type SessionClass={id:string|null;name:string;grade:string|null;section:string|null;active:boolean}
 export type TrainerSummary={trainer_id:string;class_id:string|null;whole_school:boolean;name:string;sessions:number;teaching_minutes:number;classes_covered:number;students_reached:number}
 export type SessionReport={school:{id:string;name:string;code:string;active:boolean};classes:SessionClass[];students:SessionAnalyticsStudent[];sessions:SessionRow[];trainers:TrainerSummary[]}
+export type SessionSchool={id:string;name:string;code:string;is_active:boolean;deleted_at:string|null}
+export function formatSessionStart(startedAt:string|null|undefined){
+  if(!startedAt)return 'Not recorded'
+  const date=new Date(startedAt)
+  if(!Number.isFinite(date.valueOf()))return 'Not recorded'
+  return date.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true,timeZone:'Asia/Kolkata'})
+}
 export const statuses=['present','late','absent'] as const
 export const validUuid=(r:unknown):r is string=>typeof r==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r)
 export function validSessionInput(input:SessionInput,today:string){

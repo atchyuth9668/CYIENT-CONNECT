@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {completeMarks,validSessionInput,scopeSessionReport,hours} from '../src/lib/robotics-sessions.ts'
+import {completeMarks,validSessionInput,scopeSessionReport,hours,formatSessionStart} from '../src/lib/robotics-sessions.ts'
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
 test('marking must be explicit for every roster student, with no implicit absent or present',()=>{
  const roster=[{student_id:id(1),student_name:'A',roll_number:null},{student_id:id(2),student_name:'B',roll_number:null}]
@@ -41,4 +41,11 @@ test('same-day sessions count separately; hours count once per session, not once
  assert.equal(a.students.find(s=>s.student_id==='y').offered_minutes,30)
  assert.equal(a.trainers[0].sessions,2);assert.equal(a.classes[0].sessions,2)
  assert.equal(a.classes[0].teachingMinutes,75)
+})
+
+test('session start time is displayed in IST; legacy sessions never receive an invented time',()=>{
+ assert.match(formatSessionStart('2026-12-22T04:30:00.000Z'),/10:00:00\s*am/i)
+ assert.match(formatSessionStart('2026-12-21T19:00:00.000Z'),/12:30:00\s*am/i)
+ assert.equal(formatSessionStart(null),'Not recorded')
+ assert.equal(formatSessionStart('invalid'),'Not recorded')
 })

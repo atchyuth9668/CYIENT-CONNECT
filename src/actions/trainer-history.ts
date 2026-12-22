@@ -1,5 +1,6 @@
 'use server'
 import {getAuthenticatedStaff,trainerAccountOperation} from '@/lib/server-supabase'
+import {formatSessionStart} from '@/lib/robotics-sessions'
 import {issueCategoryLabel} from '@/lib/issue-categories'
 import type {School,TrainerAssignment} from '@/types/database'
 
@@ -91,8 +92,8 @@ export async function getSchoolRecords(schoolId:string,kind:RecordKind,trainerId
     case 'session':
       query=supabase.from('robotics_sessions').select('*',{count:'exact'}).eq('school_id',schoolId)
       if(trainerId)query=query.eq('trainer_id',trainerId)
-      columns=['Date','Class','Trainer','Topic','Duration (min)','Present','Late','Absent']
-      map=r=>[r.session_date,r.class_name,r.trainer_name,r.topic,String(r.duration_minutes),String(r.present_count),String(r.late_count),String(r.absent_count)]
+      columns=['Date','Start time (IST)','Class','Trainer','Topic','Duration (min)','Present','Late','Absent']
+      map=r=>[r.session_date,formatSessionStart(r.started_at),r.class_name,r.trainer_name,r.topic,String(r.duration_minutes),String(r.present_count),String(r.late_count),String(r.absent_count)]
       dateColumn='session_date';break
     case 'student':
       query=supabase.from('student_attendance').select('*,student:students(full_name,roll_number),class:classes(name),trainer:staff_profiles!student_attendance_marked_by_fkey(full_name)',{count:'exact'}).eq('school_id',schoolId)

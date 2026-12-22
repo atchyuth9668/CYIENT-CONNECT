@@ -4,6 +4,7 @@ import Link from 'next/link'
 import {useSearchParams} from 'next/navigation'
 import {getTrainerOptions} from '@/actions/trainer-history'
 import {assignmentStatus,assignmentDateNote} from '@/lib/trainer-history'
+import {formatSessionStart} from '@/lib/robotics-sessions'
 import {issueCategoryLabel} from '@/lib/issue-categories'
 import {useStaff} from '@/components/staff-context'
 import {getMonthlyReportData,getReportSchools} from '@/actions/reports'
@@ -19,7 +20,7 @@ function sections(d:Data):Section[]{return [
  {title:'Trainer Assignment History',head:['Trainer','Joining / recorded','Leaving / recorded','Status','Reason / notes'],rows:d.assignments.map(a=>[a.trainer?.full_name||'Unknown',a.started_on+(assignmentDateNote(a)?' (estimated)':''),a.ended_on||'—',assignmentStatus(a),a.notes||a.end_reason||'—'])},
  {title:'Trainer Attendance',head:['Trainer','Check in (IST)','Check out (IST)','Status'],rows:d.trainerAttendance.map(t=>[t.trainer?.full_name||'Unknown',fmt(t.check_in_time),fmt(t.check_out_time),t.status])},
  {title:'Legacy Student Attendance',head:['Student','Roll','Class','Date','Status','Marked by'],rows:d.studentAttendance.map(s=>[s.student?.full_name||'Unknown',s.student?.roll_number||'—',s.class?.name||'—',s.attendance_date,s.status,s.trainer?.full_name||'Unknown'])},
- {title:'Robotics Sessions',head:['Date','Class','Trainer','Topic','Minutes','Present','Late','Absent','Remarks'],rows:d.roboticsSessions.map(s=>[s.session_date,s.class_name,s.trainer_name,s.topic,String(s.duration_minutes),String(s.present_count),String(s.late_count),String(s.absent_count),s.remarks])},
+ {title:'Robotics Sessions',head:['Date','Start time (IST)','Class','Trainer','Topic','Minutes','Present','Late','Absent','Remarks'],rows:d.roboticsSessions.map(s=>[s.session_date,formatSessionStart(s.started_at),s.class_name,s.trainer_name,s.topic,String(s.duration_minutes),String(s.present_count),String(s.late_count),String(s.absent_count),s.remarks])},
  {title:'Leave Requests',head:['Trainer','From','To','Status'],rows:d.leaveRequests.map(l=>[l.trainer?.full_name||'Unknown',l.start_date,l.end_date,l.status])},
  {title:'Issue Reports',head:['Reported by','Category','Description','Status','Created'],rows:d.issueReports.map(i=>[i.trainer?.full_name||'Unknown',issueCategoryLabel(i.category),i.description,i.status,fmt(i.created_at)])},
 ]}
