@@ -65,8 +65,8 @@ export function RegularizationList({requests,today,admin,onRefresh}:{requests:Re
  </article>)}</div>}
  {pages>1&&<div className="flex items-center justify-end gap-2"><button className="ui-secondary" disabled={!currentPage} onClick={()=>setPage(currentPage-1)}><ChevronLeft size={16}/> Previous</button><span className="text-sm">{currentPage+1} / {pages}</span><button className="ui-secondary" disabled={currentPage+1>=pages} onClick={()=>setPage(currentPage+1)}>Next <ChevronRight size={16}/></button></div>}</section>
 }
-export function TrainerCalendar({data,month,onRequest}:{data:AttendanceMonth;month:string;onRequest:(row:AttendanceDay)=>void}){
- const [selected,setSelected]=useState('')
+export function TrainerCalendar({data,month,onRequest,initialDate=''}:{data:AttendanceMonth;month:string;onRequest:(row:AttendanceDay)=>void;initialDate?:string}){
+ const [selected,setSelected]=useState(()=>calendarDays(month).includes(initialDate)?initialDate:'')
  const today=selected&&selected.startsWith(month)?selected:data.today.startsWith(month)?data.today:data.rows[0]?.attendance_date||month+'-01'
  const selectedRows=data.rows.filter(r=>r.attendance_date===today),calendar=calendarDays(month)
  return <section className={attendancePanel+' space-y-4'}><div className="flex items-center gap-2"><CalendarDays size={19}/><h2 className="font-semibold text-lg">Monthly attendance</h2></div>

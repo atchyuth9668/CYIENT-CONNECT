@@ -1,6 +1,7 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
 import {validateResolutionProofPaths} from '@/lib/issue-attachment-rules'
+import {validRange} from '@/lib/student-analytics'
 import { isIssueCategory } from '@/lib/issue-categories'
 import type { IssueReport, IssueStatus } from '@/types/database'
 
@@ -41,12 +42,25 @@ export async function getIssueSchools() {
     if(!data||data.length<500)return schools.sort((a,b)=>a.name.localeCompare(b.name))
   }
 }
-export async function getIssueReports(schoolId?:string,trainerId?:string,page=0,status?:IssueStatus) {
+export async function getIssueReports(schoolId?:string,trainerId?:string,page=0,status?:IssueStatus,scope?:{from?:string;to?:string;category?:string;open?:boolean;review?:boolean;repair?:boolean;resolvedFrom?:string;resolvedTo?:string}) {
   const {supabase}=await getAuthenticatedStaff()
   const validId=(id:unknown)=>id===undefined||(typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
   if(!validId(schoolId)||!validId(trainerId)||!Number.isSafeInteger(page)||page<0||page>100000||
     (status!==undefined&&!['reported','inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected'].includes(status)))throw new Error('Invalid issue filters.')
-  let q=supabase.from('issue_reports').select('*,trainer:staff_profiles!issue_reports_trainer_id_fkey(full_name),school:schools!issue_reports_school_id_fkey(name,is_active,deleted_at)',{count:'exact'}).is('deleted_at',null)
+  const range=scope?.from||scope?.to?{from:scope.from||'',to:scope.to||''}:null
+  const resolvedRange=scope?.resolvedFrom||scope?.resolvedTo?{from:scope.resolvedFrom||'',to:scope.resolvedTo||''}:null
+  if(range&&!validRange(range)||resolvedRange&&!validRange(resolvedRange)||scope?.category&&(typeof scope.category!=='string'||scope.category.length>120))throw new Error('Invalid issue date or category filters.')
+  const start=(day:string)=>new Date(day+'T00:00:00+05:30').toISOString()
+  const end=(day:string)=>new Date(Date.parse(day+'T00:00:00+05:30')+86400000).toISOString()
+  // Inner embedding on the verified history event, not the issue's edited timestamp.
+  const cols='*,trainer:staff_profiles!issue_reports_trainer_id_fkey(full_name),school:schools!issue_reports_school_id_fkey(name,is_active,deleted_at)'+(resolvedRange?',resolution_events:issue_approval_history!inner(id)':'')
+  let q=supabase.from('issue_reports').select(cols,{count:'exact'}).is('deleted_at',null)
+  if(range)q=q.gte('created_at',start(range.from)).lt('created_at',end(range.to))
+  if(resolvedRange)q=q.eq('resolution_events.action','resolved').gte('resolution_events.created_at',start(resolvedRange.from)).lt('resolution_events.created_at',end(resolvedRange.to))
+  if(scope?.category)q=q.eq('category',scope.category)
+  if(scope?.open)q=q.in('status',['reported','inspected','resolved','pending_teacher_approval','pending_admin_approval'])
+  if(scope?.review)q=q.in('status',['resolved','pending_teacher_approval','pending_admin_approval'])
+  if(scope?.repair)q=q.in('status',['reported','inspected'])
   if(schoolId) q=q.eq('school_id',schoolId)
   if(trainerId) q=q.eq('trainer_id',trainerId)
   if(status)q=q.eq('status',status)

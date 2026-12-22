@@ -64,7 +64,7 @@ test('admin attendance omits the static shift subtitle but keeps attendance cont
 
 test('robotics sessions show role-appropriate controls without explanatory subtitle',()=>{
   for(const role of ['admin','trainer']){
-    const html=render('src/app/dashboard/students/page.tsx',{0:[school],1:school.id,2:false},{'@/components/staff-context':{useStaff:()=>({...trainer,role})},'@/actions/management':{},'@/actions/robotics-sessions':{}})
+    const html=render('src/app/dashboard/students/page.tsx',{0:[school],1:school.id,2:false},{'@/components/staff-context':{useStaff:()=>({...trainer,role})},'@/actions/management':{},'@/actions/robotics-sessions':{},'@/actions/admin-attendance':{}})
     assert.match(html,/Robotics sessions/)
     assert.match(html,/Session history/)
     assert.match(html,/Daily attendance history/)

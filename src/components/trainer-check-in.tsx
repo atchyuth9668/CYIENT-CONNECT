@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, AlertTriangle, CheckCircle2, Clock, Loader2, LocateFixed, RefreshCw } from 'lucide-react'
 import { checkInTrainer, checkOutTrainer, getTrainerAttendanceWorkspace } from '@/actions/attendance'
 import {getAttendanceMonth} from '@/actions/attendance-policy'
-import {SHIFT_END,istDay,istClock,showTime,durationLabel,reminderType,type AttendanceDay,type AttendanceMonth} from '@/lib/attendance-policy'
+import {SHIFT_END,validMonth,istDay,istClock,showTime,durationLabel,reminderType,type AttendanceDay,type AttendanceMonth} from '@/lib/attendance-policy'
 import {TrainerCalendar,RegularizationList,RequestForm,DayBadge,attendancePanel,attendanceField} from './attendance-monthly'
 import { failureNotice, locationErrorNotice, requestFreshLocation, successfulCheckInNotice, type AttendanceNotice, type CheckInPosition, type TrainerAttendanceWorkspace } from '@/lib/trainer-check-in'
 import { GPS_SEARCH_TIMEOUT_MS } from '@/lib/gps-settings'
@@ -43,6 +43,9 @@ export default function TrainerCheckIn() {
  const [bestAccuracy,setBestAccuracy]=useState<number|null>(null),[secondsLeft,setSecondsLeft]=useState(GPS_SEARCH_TIMEOUT_MS/1000)
  const [clock,setClock]=useState(()=>new Date()),[notifications,setNotifications]=useState(false)
  const operation=useRef(false),gpsRequest=useRef<AbortController|null>(null),reminded=useRef(new Set<string>())
+ const [initialDate,setInitialDate]=useState('')
+ useEffect(()=>{const p=new URLSearchParams(window.location.search),m=p.get('month')||'',date=p.get('date')||'';if(validMonth(m)){setMonth(m);if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&date.startsWith(m))setInitialDate(date)}},[])
+
  useEffect(()=>()=>gpsRequest.current?.abort(),[])
  useEffect(()=>{if(phase!=='locating')return;const started=Date.now(),timer=window.setInterval(()=>setSecondsLeft(Math.max(0,Math.ceil((GPS_SEARCH_TIMEOUT_MS-(Date.now()-started))/1000))),250);return()=>window.clearInterval(timer)},[phase])
  useEffect(()=>{const tick=()=>setClock(new Date());const timer=window.setInterval(tick,30000);window.addEventListener('focus',tick);if(typeof Notification!=='undefined')setNotifications(Notification.permission==='granted');return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick)}},[])
@@ -119,7 +122,7 @@ export default function TrainerCheckIn() {
   <div><label className="block max-w-xs text-sm font-medium">Attendance month<input type="month" className={attendanceField+' mt-1'} value={month} max={actualMonth} min="2000-01" onChange={e=>{if(e.target.value){setRequest(null);setMonth(e.target.value)}}}/></label></div>
   {histError?<p role="alert" className="rounded-lg bg-red-50 text-red-800 p-4">{histError} <button className="underline" onClick={refresh}>Retry</button></p>:histLoading||!selected?<p role="status" className="text-slate-500">Loading monthly attendance…</p>:<>
    {request&&chosenRequest?.can_request&&<RequestForm key={request.school_id+request.attendance_date} row={chosenRequest} deadline={selected.month_end} onClose={()=>setRequest(null)} onSaved={()=>{setRequest(null);setFeedback('Regularization submitted for admin review.');refresh()}}/>}
-   <TrainerCalendar data={selected} month={month} onRequest={row=>{setRequest(row);setFeedback('');window.setTimeout(()=>document.querySelector('form[aria-label="regularization"]')?.scrollIntoView({block:'start'}),0)}}/>
+   <TrainerCalendar key={month+initialDate} initialDate={initialDate} data={selected} month={month} onRequest={row=>{setRequest(row);setFeedback('');window.setTimeout(()=>document.querySelector('form[aria-label="regularization"]')?.scrollIntoView({block:'start'}),0)}}/>
    <RegularizationList requests={selected.requests} today={selected.today} admin={false} onRefresh={refresh}/>
   </>}
  </div>

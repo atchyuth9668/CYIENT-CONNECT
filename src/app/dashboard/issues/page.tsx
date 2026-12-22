@@ -1,5 +1,7 @@
 'use client'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
+import {validRange} from '@/lib/student-analytics'
+import {validUuid} from '@/lib/robotics-sessions'
 import {useStaff} from '@/components/staff-context'
 import {getIssueReports,getIssueSchools,submitIssueReport,updateIssueStatus,getIssueApprovalHistory} from '@/actions/issues'
 import {ISSUE_CATEGORIES, issueCategoryLabel} from '@/lib/issue-categories'
@@ -33,6 +35,18 @@ export default function IssuesPage(){
  const [category,setCategory]=useState(''),[description,setDescription]=useState(''),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[history,setHistory]=useState<Record<string,IssueApprovalHistory[]>>({})
  const [resolving,setResolving]=useState<Issue|null>(null),[proofFiles,setProofFiles]=useState<File[]>([]),[proofError,setProofError]=useState('')
  const resolutionDialog=useRef<HTMLDialogElement>(null)
+ const [scope,setScope]=useState<{from?:string;to?:string;category?:string;open?:boolean;review?:boolean;repair?:boolean;resolvedFrom?:string;resolvedTo?:string}>({})
+ const [historyTrainer,setHistoryTrainer]=useState('')
+ useEffect(()=>{
+  const p=new URLSearchParams(window.location.search),school=p.get('school')||'',selectedStatus=p.get('status')||'',trainer=p.get('trainer')||''
+  if(validUuid(school)&&!isTrainer)setSchoolId(school)
+  if(Object.hasOwn(labels,selectedStatus))setStatus(selectedStatus as IssueStatus)
+  if(isAdmin&&validUuid(trainer))setHistoryTrainer(trainer)
+  const from=p.get('from')||'',to=p.get('to')||'',resolvedFrom=p.get('resolvedFrom')||'',resolvedTo=p.get('resolvedTo')||'',category=p.get('category')||''
+  setScope({...validRange({from,to})?{from,to}:{},...validRange({from:resolvedFrom,to:resolvedTo})?{resolvedFrom,resolvedTo}:{},...(category&&category.length<=120?{category}:{}),...(p.get('open')==='1'?{open:true}:{}),...(p.get('review')==='1'?{review:true}:{}),...(p.get('repair')==='1'?{repair:true}:{})})
+ },[isAdmin,isTrainer])
+ const scoped=Object.keys(scope).length>0||!!historyTrainer
+
  useEffect(()=>{if(resolving&&!resolutionDialog.current?.open)resolutionDialog.current?.showModal()},[resolving])
  function closeResolution(){resolutionDialog.current?.close();setResolving(null);setProofFiles([]);setProofError('')}
  function selectProof(selected:File[]){
@@ -63,14 +77,14 @@ export default function IssuesPage(){
  },[isTrainer,revision])
  useEffect(()=>{
   let current=true;setLoading(true);setListError('');setResult(null)
-  getIssueReports(schoolId||undefined,undefined,page,status||undefined).then(data=>{
+  getIssueReports(schoolId||undefined,historyTrainer||undefined,page,status||undefined,scope).then(data=>{
    if(!current)return
    const last=Math.max(0,Math.ceil(data.count/data.pageSize)-1)
    if(page>last){setPage(last);return}
    setResult(data);setLoading(false)
   }).catch(e=>{if(current){setListError(message(e));setLoading(false)}})
   return()=>{current=false}
- },[schoolId,status,page,revision])
+ },[schoolId,status,page,revision,scope,historyTrainer])
  function refresh(){setRevision(r=>r+1)}
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!isTrainer||!schoolId)return
@@ -96,7 +110,8 @@ export default function IssuesPage(){
     <label className="block text-sm font-medium text-slate-700">School<select className={field+' mt-1'} disabled={busy} value={schoolId} onChange={e=>{setSchoolId(e.target.value);setPage(0)}}><option value="">{isAdmin?'All schools':isTrainer?'All accessible schools':'All active schools'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
     <label className="block text-sm font-medium text-slate-700">Status<select className={field+' mt-1'} disabled={busy} value={status} onChange={e=>{setStatus(e.target.value as IssueStatus|'');setPage(0)}}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    </div>
-   {(schoolId||status)&&<button type="button" className="text-sm font-medium text-indigo-600 hover:underline mt-3" onClick={()=>{setSchoolId('');setStatus('');setPage(0)}} disabled={busy}>Clear filters</button>}
+   {scoped&&<div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600">{[scope.category&&issueCategoryLabel(scope.category),scope.open&&'Open issues',scope.review&&'Awaiting review',scope.repair&&'Awaiting repair',scope.from&&('Reported: '+scope.from+' – '+scope.to),scope.resolvedFrom&&('Resolved: '+scope.resolvedFrom+' – '+scope.resolvedTo),historyTrainer&&'Selected trainer'].filter(Boolean).map((label,i)=><span key={i} className="rounded-md bg-slate-100 px-2 py-1">{label}</span>)}</div>}
+   {(schoolId||status||scoped)&&<button type="button" className="text-sm font-medium text-indigo-600 hover:underline mt-3" onClick={()=>{setSchoolId(isTrainer?profile.school_id||'':'');setStatus('');setScope({});setHistoryTrainer('');setPage(0)}} disabled={busy}>Clear filters</button>}
   </div>
   {isTrainer&&<form hidden={!showReport} onSubmit={submit} className="bg-white border rounded-xl p-5 space-y-3"><h2 className="font-semibold text-lg">New issue</h2><label className="block">Category<select required className={field} value={category} onChange={e=>setCategory(e.target.value)}><option value="">Choose category</option>{ISSUE_CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label><label className="block">Description<textarea required className={field} value={description} onChange={e=>setDescription(e.target.value)} rows={3}/></label><label className="block">Before photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files||[]))} className="block mt-1"/></label><div className="flex gap-2"><button disabled={busy||!schoolId} className="ui-primary">Submit report</button><button type="button" disabled={busy} className="ui-secondary" onClick={()=>setShowReport(false)}>Close</button></div>{!schoolId&&<p className="text-xs text-slate-500">Choose a school first.</p>}</form>}
   <section className="space-y-3" aria-labelledby="issues-heading">

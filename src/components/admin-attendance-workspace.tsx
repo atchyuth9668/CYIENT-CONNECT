@@ -3,7 +3,9 @@ import {useEffect,useState,type FormEvent} from 'react'
 import {BarChart3,CalendarDays,ChevronLeft,ChevronRight,Download,FileText,RefreshCw} from 'lucide-react'
 import {getAdminAttendanceOptions} from '@/actions/admin-attendance'
 import {getAttendanceMonth,getCalendarSettings,saveCalendar} from '@/actions/attendance-policy'
-import {DEFAULT_WORK_DAYS,STATUS_LABEL,STATUS_COLOR,REGULARIZATION_TYPES,istDay,showDay,showTime,durationLabel,summarizeDays,type AttendanceDay,type AttendanceMonth,type DayStatus} from '@/lib/attendance-policy'
+import {DEFAULT_WORK_DAYS,validMonth,STATUS_LABEL,STATUS_COLOR,REGULARIZATION_TYPES,istDay,showDay,showTime,durationLabel,summarizeDays,type AttendanceDay,type AttendanceMonth,type DayStatus} from '@/lib/attendance-policy'
+import {validUuid} from '@/lib/robotics-sessions'
+import {validRange} from '@/lib/student-analytics'
 import {DayBadge,RequestBadge,RegularizationList,attendanceField,attendancePanel} from './attendance-monthly'
 import AdminTrainerAttendance from './admin-trainer-attendance'
 type Options=Awaited<ReturnType<typeof getAdminAttendanceOptions>>
@@ -32,6 +34,15 @@ export default function AdminAttendanceWorkspace(){
  const [options,setOptions]=useState<Options|null>(null),[data,setData]=useState<AttendanceMonth|null>(null)
  const [tab,setTab]=useState<Tab>('attendance'),[month,setMonth]=useState(()=>istDay().slice(0,7)),[school,setSchool]=useState(''),[trainer,setTrainer]=useState(''),[day,setDay]=useState(''),[status,setStatus]=useState<DayStatus|'all'>('all'),[page,setPage]=useState(0)
  const [revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(''),[optionsError,setOptionsError]=useState(''),[exporting,setExporting]=useState(false),[message,setMessage]=useState('')
+ useEffect(()=>{
+  const p=new URLSearchParams(window.location.search),m=p.get('month')||'',s=p.get('school')||'',t=p.get('trainer')||'',d=p.get('date')||'',st=p.get('status')||'',tabParam=p.get('tab')||''
+  if(validMonth(m)){setMonth(m);if(d.startsWith(m)&&validRange({from:d,to:d}))setDay(d)}
+  if(validUuid(s))setSchool(s)
+  if(validUuid(t))setTrainer(t)
+  if(Object.hasOwn(STATUS_LABEL,st))setStatus(st as DayStatus)
+  if(['attendance','requests','calendar','raw'].includes(tabParam))setTab(tabParam as Tab)
+ },[])
+
  useEffect(()=>{let live=true;getAdminAttendanceOptions().then(r=>{if(live){setOptions(r);setOptionsError('')}}).catch(e=>{if(live)setOptionsError(errorMessage(e))});return()=>{live=false}},[revision])
  useEffect(()=>{if(tab==='raw')return;let live=true;setLoading(true);setError('');setData(null);getAttendanceMonth(month,school,trainer).then(r=>{if(live)setData(r)}).catch(e=>{if(live)setError(errorMessage(e))}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[month,school,trainer,revision,tab])
  const today=data?.today||istDay(),rows=data?.rows||[],scope=rows.filter(r=>!day||r.attendance_date===day),visible=scope.filter(r=>status==='all'||r.status===status),stats=summarizeDays(scope),todayStats=summarizeDays(rows.filter(r=>r.attendance_date===today)),totalPages=Math.ceil(visible.length/pageSize),currentPage=Math.min(page,Math.max(0,totalPages-1))

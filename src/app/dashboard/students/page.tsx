@@ -3,10 +3,11 @@ import {useEffect,useRef,useState,type FormEvent} from 'react'
 import Link from 'next/link'
 import {BarChart3,Plus,Clock,CheckCircle2,CalendarDays,ChevronLeft,ChevronRight} from 'lucide-react'
 import {useStaff} from '@/components/staff-context'
+import {getAdminAttendanceOptions} from '@/actions/admin-attendance'
 import {getClasses} from '@/actions/management'
 import {getSessionSchools,beginRoboticsSession,cancelRoboticsSessionStart,getSessionRoster,getRoboticsSessions,getRoboticsSessionDetail,saveRoboticsSession} from '@/actions/robotics-sessions'
-import {completeMarks,formatSessionStart,statuses,type SessionRow,type SessionStudent,type SessionStatus,type SessionSchool} from '@/lib/robotics-sessions'
-import {istToday} from '@/lib/student-analytics'
+import {completeMarks,formatSessionStart,statuses,validUuid,type SessionRow,type SessionStudent,type SessionStatus,type SessionSchool} from '@/lib/robotics-sessions'
+import {istToday,validRange} from '@/lib/student-analytics'
 const field='w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm'
 const panel='bg-white border border-slate-200 rounded-xl p-4 sm:p-6'
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wrong. Please retry.'
@@ -35,6 +36,23 @@ export default function StudentAttendancePage(){
  const requestRef=useRef(0)
  const startBusyRef=useRef(false)
  const schoolChoiceInitialized=useRef(false)
+ const initialFilters=useRef<{school:string;classId:string}>({school:'',classId:''})
+ const [toDate,setToDate]=useState(''),[historyTrainer,setHistoryTrainer]=useState('')
+ const [trainerOptions,setTrainerOptions]=useState<{id:string;full_name:string}[]>([])
+ useEffect(()=>{
+   const params=new URLSearchParams(window.location.search)
+   const requestedSchool=params.get('school')||'',requestedClass=params.get('class')||'',requestedTrainer=params.get('trainer')||''
+   const from=params.get('from')||'',to=params.get('to')||''
+   initialFilters.current={school:validUuid(requestedSchool)?requestedSchool:'',classId:validUuid(requestedClass)?requestedClass:''}
+   if(from&&to&&validRange({from,to})){setDateFilter(from);setToDate(to)}
+   if(profile.role==='trainer'&&requestedTrainer===profile.id)setHistoryTrainer(profile.id)
+   if(profile.role==='admin'){
+    if(validUuid(requestedTrainer))setHistoryTrainer(requestedTrainer)
+    let live=true;getAdminAttendanceOptions().then(r=>{if(live)setTrainerOptions(r.trainers.filter(t=>t.role==='trainer'))}).catch(e=>{if(live)setError(errorMessage(e))})
+    return()=>{live=false}
+   }
+ },[profile.role])
+
  useEffect(()=>{
    if(profile.role==='service_provider')return
    let live=true;setSchoolLoading(true);setSchoolError('')
@@ -44,7 +62,7 @@ export default function StudentAttendancePage(){
      const firstLoad=!schoolChoiceInitialized.current
      schoolChoiceInitialized.current=true
      setSchools(r.schools)
-     setSchoolId(prev=>profile.role==='trainer'?(r.schools[0]?.id||''):r.schools.some(s=>s.id===prev)?prev:firstLoad&&r.schools.length===1?r.schools[0].id:'')
+     setSchoolId(prev=>profile.role==='trainer'?(r.schools[0]?.id||''):firstLoad&&r.schools.some(s=>s.id===initialFilters.current.school)?initialFilters.current.school:r.schools.some(s=>s.id===prev)?prev:firstLoad&&r.schools.length===1?r.schools[0].id:'')
    }).catch(e=>{if(live)setSchoolError(errorMessage(e))}).finally(()=>{if(live)setSchoolLoading(false)})
    return()=>{live=false}
  },[profile.role,profile.school_id,schoolRevision])
@@ -56,8 +74,8 @@ export default function StudentAttendancePage(){
    setPendingStartId(id)
    try{if(id)sessionStorage.setItem(startStorageKey,id);else sessionStorage.removeItem(startStorageKey)}catch{/* start is also saved on server */}
  }
- useEffect(()=>{let live=true;setClasses([]);setClassId('');setPage(0);setDetail(null);setDraft(null);if(schoolId)getClasses(schoolId).then(({data,error})=>{if(!live)return;if(error)throw new Error(error.message);setClasses(data||[])}).catch(e=>{if(live)setError(errorMessage(e))});return()=>{live=false}},[schoolId])
- useEffect(()=>{let live=true;setResult(null);setListError('');setListLoading(canList);if(canList)getRoboticsSessions(schoolId,classId,page,dateFilter||undefined).then(r=>{if(live)setResult(r)}).catch(e=>{if(live)setListError(errorMessage(e))}).finally(()=>{if(live)setListLoading(false)});return()=>{live=false}},[schoolId,classId,dateFilter,page,revision,canList])
+ useEffect(()=>{let live=true;setClasses([]);setClassId('');setPage(0);setDetail(null);setDraft(null);if(schoolId)getClasses(schoolId).then(({data,error})=>{if(!live)return;if(error)throw new Error(error.message);setClasses(data||[]);if(data?.some(c=>c.id===initialFilters.current.classId)){setClassId(initialFilters.current.classId);initialFilters.current.classId=''}}).catch(e=>{if(live)setError(errorMessage(e))});return()=>{live=false}},[schoolId])
+ useEffect(()=>{let live=true;setResult(null);setListError('');setListLoading(canList);if(canList)getRoboticsSessions(schoolId,classId,page,undefined,{from:dateFilter||undefined,to:toDate||undefined,trainerId:historyTrainer||undefined}).then(r=>{if(live)setResult(r)}).catch(e=>{if(live)setListError(errorMessage(e))}).finally(()=>{if(live)setListLoading(false)});return()=>{live=false}},[schoolId,classId,dateFilter,toDate,historyTrainer,page,revision,canList])
  const creating=!!draft&&!draft.editing
  useEffect(()=>{let live=true;if(!creating)return;setRoster([]);setMarks({});setRosterError('');setRosterLoading(!!schoolId&&!!classId);if(schoolId&&classId)getSessionRoster(schoolId,classId).then(r=>{if(live)setRoster(r)}).catch(e=>{if(live)setRosterError(errorMessage(e))}).finally(()=>{if(live)setRosterLoading(false)});return()=>{live=false}},[creating,schoolId,classId,rosterRevision])
  useEffect(()=>{if(draft)formRef.current?.scrollIntoView({block:'nearest'})},[draft?.id])
@@ -103,7 +121,7 @@ export default function StudentAttendancePage(){
      if(!res.success)throw new Error(res.error)
      setNotice(res.alreadySaved?'This session was already saved. View it in session history.':draft.editing?'Session corrected successfully.':'Robotics session and attendance saved successfully.')
      if(!draft.editing)rememberStart('')
-     setDraft(null);setRoster([]);setMarks({});setPage(0);setDateFilter('');setRevision(r=>r+1)
+     setDraft(null);setRoster([]);setMarks({});setPage(0);setDateFilter('');setToDate('');setRevision(r=>r+1)
    }catch(e){setError(errorMessage(e))}finally{setSaving(false)}
  }
  const count=roster.filter(s=>marks[s.student_id]).length
@@ -113,10 +131,12 @@ export default function StudentAttendancePage(){
    <header className="flex flex-wrap justify-between items-center gap-3"><h1>Robotics sessions</h1><div className="flex flex-wrap gap-2"><Link href="/dashboard/students/legacy" className="ui-secondary">Daily attendance history</Link>{profile.role==='admin'?<Link className="ui-primary" href={'/dashboard/roster/analytics'+(schoolId?'?school='+encodeURIComponent(schoolId):'')}><BarChart3 size={16}/> Session analytics</Link>:!draft&&<button type="button" className="ui-primary" onClick={()=>void openNew()} disabled={!selectedSchool||schoolLoading||locked}><Plus size={17}/> {starting?'Starting…':pendingStartId?'Resume session':'Start session'}</button>}</div></header>
    {notice&&<p role="status" className="bg-emerald-50 text-emerald-800 rounded-lg p-4 flex gap-2 items-center"><CheckCircle2 size={18}/>{notice}</p>}
    {error&&<p role="alert" className="bg-red-50 text-red-800 rounded-lg p-4">{error}</p>}{schoolError&&<div role="alert" className="bg-red-50 text-red-800 rounded-lg p-4">{schoolError} <button className="underline font-medium" onClick={()=>setSchoolRevision(v=>v+1)}>Retry</button></div>}
-   <section className={panel}><div className="grid sm:grid-cols-3 gap-4">
-   <label className="text-sm font-medium">School<select className={field+' mt-1'} value={schoolId} disabled={locked||!!draft||schoolLoading||profile.role==='trainer'} onChange={e=>{setSchoolId(e.target.value);setClassId('');setPage(0);setDetail(null)}}><option value="">{schoolLoading?'Loading schools…':profile.role==='admin'?'All schools':'No assigned active school'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
+   <section className={panel}><div className="grid sm:grid-cols-2 xl:grid-cols-5 gap-4">
+   <label className="text-sm font-medium">School<select className={field+' mt-1'} value={schoolId} disabled={locked||!!draft||schoolLoading||profile.role==='trainer'} onChange={e=>{initialFilters.current.classId='';setSchoolId(e.target.value);setClassId('');setPage(0);setDetail(null)}}><option value="">{schoolLoading?'Loading schools…':profile.role==='admin'?'All schools':'No assigned active school'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
    <label className="text-sm font-medium">Class<select className={field+' mt-1'} value={classId} disabled={locked||!schoolId||!!draft} onChange={e=>{setClassId(e.target.value);setPage(0);setDetail(null)}}><option value="">{draft?'Select class':'All classes'}</option>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-   <label className="text-sm font-medium">History date (optional)<input type="date" className={field+' mt-1'} value={dateFilter} disabled={locked} onChange={e=>{setDateFilter(e.target.value);setPage(0);setDetail(null)}}/></label>
+   <label className="text-sm font-medium">From date<input aria-label="History from date" type="date" className={field+' mt-1'} value={dateFilter} max={toDate||undefined} disabled={locked} onChange={e=>{setDateFilter(e.target.value);setPage(0);setDetail(null)}}/></label>
+   <label className="text-sm font-medium">To date<input aria-label="History to date" type="date" className={field+' mt-1'} value={toDate} min={dateFilter||undefined} disabled={locked} onChange={e=>{setToDate(e.target.value);setPage(0);setDetail(null)}}/></label>
+   {profile.role==='admin'&&<label className="text-sm font-medium">Trainer<select className={field+' mt-1'} value={historyTrainer} disabled={locked} onChange={e=>{setHistoryTrainer(e.target.value);setPage(0);setDetail(null)}}><option value="">All trainers</option>{trainerOptions.map(t=><option key={t.id} value={t.id}>{t.full_name}</option>)}</select></label>}{profile.role==='trainer'&&<label className="text-sm font-medium">Sessions<select className={field+' mt-1'} value={historyTrainer} disabled={locked} onChange={e=>{setHistoryTrainer(e.target.value);setPage(0);setDetail(null)}}><option value="">All school sessions</option><option value={profile.id}>My sessions</option></select></label>}
    </div>{profile.role==='admin'&&!schoolLoading&&!schools.length&&!schoolError&&<p className="mt-3 text-sm text-slate-500">No schools are available.</p>}{profile.role==='trainer'&&!schoolLoading&&!selectedSchool&&!schoolError&&<p className="mt-3 text-sm text-slate-500">No active school is assigned. Contact your administrator.</p>}</section>
    {draft&&<form ref={formRef} className={panel+' space-y-5 scroll-mt-24'} onSubmit={save}>
      <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">{draft.editing?'Correct session':'Session in progress'}</h2><button type="button" className="ui-secondary" disabled={saving} onClick={()=>void cancel()}>Cancel</button></div>

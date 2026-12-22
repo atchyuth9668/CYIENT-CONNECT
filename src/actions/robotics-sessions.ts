@@ -72,14 +72,18 @@ export async function saveRoboticsSession(input:SessionInput):Promise<{success:t
   }catch(e){return {success:false,error:e instanceof StaffAccessError?e.message:'Unable to save the session. Check your school assignment and connection, then retry without closing the form.'}}
 }
 
-export async function getRoboticsSessions(schoolId:string,classId:string,page:number,date?:string){
+export async function getRoboticsSessions(schoolId:string,classId:string,page:number,date?:string,filters?:{from?:string;to?:string;trainerId?:string}){
   const {supabase,profile}=await getAuthenticatedStaff()
   if((schoolId&&!validUuid(schoolId))||!(profile.role==='admin'||profile.role==='trainer'&&!!schoolId&&profile.school_id===schoolId))throw new Error('Not authorized for this school.')
   if((classId&&!validUuid(classId))||!Number.isInteger(page)||page<0||page>100000||date&&!validRange({from:date,to:date}))throw new Error('Invalid filters.')
+  if(filters&&(filters.from&&!validRange({from:filters.from,to:filters.from})||filters.to&&!validRange({from:filters.to,to:filters.to})||filters.from&&filters.to&&!validRange({from:filters.from,to:filters.to})||filters.trainerId&&(!validUuid(filters.trainerId)||profile.role!=='admin'&&profile.id!==filters.trainerId)))throw new Error('Invalid session filters.')
   let q=supabase.from('robotics_sessions').select('*,school:schools!robotics_sessions_school_id_fkey(name,code)',{count:'exact'})
   if(schoolId)q=q.eq('school_id',schoolId)
   if(classId)q=q.eq('class_id',classId)
   if(date)q=q.eq('session_date',date)
+  if(filters?.from)q=q.gte('session_date',filters.from)
+  if(filters?.to)q=q.lte('session_date',filters.to)
+  if(filters?.trainerId)q=q.eq('trainer_id',filters.trainerId)
   const {data,error,count}=await q.order('session_date',{ascending:false}).order('created_at',{ascending:false}).order('id').range(page*20,page*20+19)
   if(error)throw new Error('Unable to load robotics sessions.')
   return {rows:(data||[]).map(row=>{const school=Array.isArray(row.school)?row.school[0]:row.school;return {...row,school_name:school?.name??null,school_code:school?.code??null} as unknown as SessionRow}),count:count||0,pageSize:20}
