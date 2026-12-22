@@ -22,17 +22,23 @@ export async function createServerClient() {
   })
 }
 
+// Keep expected authentication failures distinguishable from unexpected server errors.
+export class StaffAccessError extends Error {
+  constructor(message:string,readonly status:401|403){super(message)}
+}
+
 export async function getAuthenticatedStaff() {
   const supabase = await createServerClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) throw new Error('Your session has expired. Please sign in again.')
-  if (user.app_metadata.cyient_must_change_password === true) throw new Error('Change your temporary password before using the workspace.')
+  if (authError || !user) throw new StaffAccessError('Your session has expired. Please sign in again.',401)
+  if (user.app_metadata.cyient_must_change_password === true) throw new StaffAccessError('Change your temporary password before using the workspace.',403)
   const { data: ready, error: readinessError } = await supabase.rpc('staff_session_ready')
-  if (readinessError || !ready) throw new Error('Sign in again to access the workspace.')
+  if (readinessError) throw new Error('Could not verify your staff session.')
+  if (!ready) throw new StaffAccessError('Sign in again to access the workspace.',401)
   const { data, error } = await supabase.from('staff_profiles').select('*')
     .eq('user_id', user.id).eq('is_active', true).is('deleted_at', null).maybeSingle()
   if (error) throw new Error('Could not load your staff profile: ' + error.message)
-  if (!data) throw new Error('No active staff profile is linked to your account. Contact your administrator.')
+  if (!data) throw new StaffAccessError('No active staff profile is linked to your account. Contact your administrator.',403)
   return { supabase, profile: data as StaffProfile }
 }
 
