@@ -42,7 +42,7 @@ function SchoolHistory(){
     <span className={'inline-block mt-2 text-xs rounded-full px-2.5 py-1 font-medium '+(s.is_active&&!s.deleted_at?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-700')}>{s.deleted_at?'Deleted':s.is_active?'Active':'Inactive'}</span>
     {s.address&&<p className="mt-2 text-sm text-slate-600">{s.address}</p>}
     {s.maps_url?.startsWith('https://')&&<a href={s.maps_url} target="_blank" rel="noreferrer" className="text-sm text-indigo-600 mt-1 inline-block">Open school map</a>}
-   </div><Link href={reportLink} className="bg-indigo-600 text-white rounded-lg px-4 py-2.5 font-medium">View reports</Link></div>
+   </div><div className="flex flex-wrap gap-2"><Link href={'/dashboard/roster/analytics?school='+encodeURIComponent(s.id)} className="ui-secondary">Student attendance analytics</Link><Link href={reportLink} className="ui-primary">View reports</Link></div></div>
   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
    {([['Current trainers',metrics.currentTrainers],['Former trainers',metrics.formerTrainers],['Active students',metrics.activeStudents],['Active classes',metrics.activeClasses],['Trainer attendance records',metrics.trainerAttendance],['Student attendance records',metrics.studentAttendance],['Leave requests',metrics.leaveRequests],['Issue reports',metrics.issues]] as const).map(([label,value])=><div key={label} className={card}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold">{value}</p></div>)}
   </div>
