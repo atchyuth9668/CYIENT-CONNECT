@@ -38,8 +38,7 @@ export default function LoginPage() {
     </div>
     <div className="auth-main">
       <div className="auth-form">
-        <h1>Sign in</h1>
-        <p className="text-slate-500 mt-2 mb-7">Use your registered email and password.</p>
+        <h1 className="mb-7">Sign in</h1>
         {changed && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">Password changed. Sign in with your new password.</p>}
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>

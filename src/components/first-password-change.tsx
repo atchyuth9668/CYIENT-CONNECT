@@ -4,7 +4,7 @@ import {useRouter} from 'next/navigation'
 import {LockKeyhole} from 'lucide-react'
 import {changeInitialPassword} from '@/actions/account'
 
-export default function FirstPasswordChange({name,onSignOut}:{name:string;onSignOut:()=>Promise<void>}){
+export default function FirstPasswordChange({onSignOut}:{name:string;onSignOut:()=>Promise<void>}){
  const [password,setPassword]=useState(''),[confirm,setConfirm]=useState('')
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const router=useRouter()
@@ -23,7 +23,6 @@ export default function FirstPasswordChange({name,onSignOut}:{name:string;onSign
   <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-7 sm:p-8 w-full max-w-md">
    <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 mb-5"><LockKeyhole size={25}/></div>
    <h1 className="text-2xl text-slate-900 font-bold">Change temporary password</h1>
-   <p className="mt-2 text-sm text-slate-600">{name}, please set a new password to continue.</p>
    <form onSubmit={submit} className="space-y-4 mt-6">
     <label className="block text-sm font-medium text-slate-700">New password<input type="password" autoComplete="new-password" required minLength={10} maxLength={72} value={password} onChange={e=>setPassword(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 p-2.5"/><span className="block text-xs text-slate-500 mt-1">At least 10 characters. Do not reuse the temporary password.</span></label>
     <label className="block text-sm font-medium text-slate-700">Confirm new password<input type="password" autoComplete="new-password" required minLength={10} maxLength={72} value={confirm} onChange={e=>setConfirm(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 p-2.5"/></label>

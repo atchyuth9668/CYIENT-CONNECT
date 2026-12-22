@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Users } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { getAdminAttendanceOptions, getAdminAttendancePage } from '@/actions/admin-attendance'
 import { ATTENDANCE_PAGE_SIZE, type AttendanceFilters, type AttendanceRow } from '@/lib/admin-attendance'
 
@@ -62,14 +62,10 @@ export default function AdminTrainerAttendance() {
   function refresh() { setRevision(r => r + 1); setFilters(f => ({ ...f, page: 0 })) }
 
   return <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Trainer attendance</h1></div>
-      <button type="button" className={button} onClick={refresh}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>
-    </header>
     <section className="rounded-xl border border-slate-200 bg-white overflow-hidden" aria-labelledby="all-attendance-title">
       <div className="p-4 sm:p-6 border-b border-slate-100">
         <div className="flex flex-wrap justify-between gap-3 items-center">
-          <div className="flex items-center gap-3"><span className="rounded-lg p-2.5 bg-indigo-50 text-indigo-600"><Users size={20} aria-hidden="true"/></span><div><h2 id="all-attendance-title" className="text-lg font-semibold text-slate-900">Attendance records</h2><p className="text-sm text-slate-500">{result ? count.toLocaleString('en-IN') + (filtered ? ' matching' : ' total') + ' attendance records' : 'Attendance records'} · Times shown in IST</p></div></div>
+          <div><h2 id="all-attendance-title" className="text-lg font-semibold text-slate-900">Raw punches</h2>{result&&<p className="text-sm text-slate-500">{count.toLocaleString('en-IN')} {filtered?'matching records':'records'}</p>}</div><button type="button" className={button} onClick={refresh}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>
         </div>
         {optionsError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{optionsError}</p>}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mt-5">
@@ -85,7 +81,7 @@ export default function AdminTrainerAttendance() {
       loading ? <p role="status" className="p-8 text-slate-500 text-center">Loading attendance…</p> :
       result?.records.length ? <div className="overflow-x-auto">
         <table className="w-full text-sm text-left whitespace-nowrap">
-          <thead className="bg-slate-50 text-slate-600"><tr>{['Date', 'Trainer', 'School', 'Check-in', 'Check-out', 'Duration', 'Status'].map(title => <th scope="col" key={title} className="px-4 py-3 font-medium">{title}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-slate-600"><tr>{['Date', 'Trainer', 'School', 'Check-in (IST)', 'Check-out (IST)', 'Duration', 'Status'].map(title => <th scope="col" key={title} className="px-4 py-3 font-medium">{title}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{result.records.map(row => {
             const flagged = row.geofence_violation || row.gps_permission_denied || row.mock_location_suspected || row.is_mock_location
             const statusColor = row.status === 'present' ? 'bg-emerald-50 text-emerald-700' : row.status === 'late' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
@@ -100,7 +96,7 @@ export default function AdminTrainerAttendance() {
             </tr>
           })}</tbody>
         </table>
-      </div> : <div className="p-10 sm:p-14 text-center"><CalendarDays className="mx-auto text-slate-400 mb-3" size={32} aria-hidden="true"/><h3 className="font-semibold text-slate-700">{filtered ? 'No matching attendance records' : 'No trainer attendance recorded yet'}</h3><p className="mt-1 text-sm text-slate-500">{filtered ? 'Try changing the filters.' : ''}</p></div>}
+      </div> : <div className="p-10 sm:p-14 text-center"><CalendarDays className="mx-auto text-slate-400 mb-3" size={32} aria-hidden="true"/><h3 className="font-semibold text-slate-700">{filtered ? 'No matching attendance records' : 'No trainer attendance recorded yet'}</h3></div>}
       {result && count > 0 && <footer className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-slate-100 text-sm text-slate-600"><span>Showing {filters.page * ATTENDANCE_PAGE_SIZE + 1}–{Math.min(count, (filters.page + 1) * ATTENDANCE_PAGE_SIZE)} of {count.toLocaleString('en-IN')}</span><div className="flex items-center gap-2"><button type="button" className={button} disabled={!filters.page} onClick={() => setFilters(f => ({ ...f, page: f.page - 1 }))}><ChevronLeft size={16}/> Previous</button><span>Page {filters.page + 1} of {pages}</span><button type="button" className={button} disabled={filters.page + 1 >= pages} onClick={() => setFilters(f => ({ ...f, page: f.page + 1 }))}>Next <ChevronRight size={16}/></button></div></footer>}
     </section>
   </div>

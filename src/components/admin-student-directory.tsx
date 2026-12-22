@@ -98,7 +98,7 @@ export default function AdminStudentDirectory({ revision }: { revision: number }
           <thead className="bg-slate-50 text-slate-500 border-b border-slate-200"><tr>{['Student name', 'Roll no.', 'School', 'Class', 'Status'].map(h => <th scope="col" key={h} className="font-semibold px-4 py-3 sm:px-5 whitespace-nowrap">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {loading ? <tr><td colSpan={5} className="text-center text-slate-500 py-12">Loading students…</td></tr> :
-              !result?.students.length ? <tr><td colSpan={5} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p><p className="text-slate-500 mt-1">{filtered ? 'Try changing or clearing the filters.' : 'Use Manage classes & students to add records.'}</p></td></tr> :
+              !result?.students.length ? <tr><td colSpan={5} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p></td></tr> :
               result.students.map(s => <tr key={s.id} className="hover:bg-slate-50/70">
                 <td className="px-4 sm:px-5 py-3 font-semibold text-slate-900">{s.full_name}</td>
                 <td className="px-4 sm:px-5 py-3 text-slate-600">{s.roll_number || '—'}</td>

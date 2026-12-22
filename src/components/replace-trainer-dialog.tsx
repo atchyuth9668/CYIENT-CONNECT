@@ -16,6 +16,7 @@ export function ReplaceTrainerDialog({schools,initialSchoolId,staff,onClose,onDo
  const [outgoingId,setOutgoing]=useState(current.length===1?current[0].id:'')
  const [mode,setMode]=useState<'new'|'existing'>('new')
  const [incomingId,setIncoming]=useState('')
+ const incomingTrainer=candidates.find(p=>p.id===incomingId)
  const [name,setName]=useState(''),[phone,setPhone]=useState(''),[email,setEmail]=useState('')
  const [lastDay,setLastDay]=useState(today),[joiningDay,setJoiningDay]=useState(today)
  const [reason,setReason]=useState(''),[leftOrganization,setLeftOrganization]=useState(false)
@@ -38,7 +39,6 @@ export function ReplaceTrainerDialog({schools,initialSchoolId,staff,onClose,onDo
  }
  return <dialog ref={ref} onCancel={e=>{e.preventDefault();if(!busy)onClose()}} aria-labelledby="replace-title" className="fixed m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 p-6 shadow-2xl backdrop:bg-slate-900/50">
   <h2 id="replace-title" className="text-xl font-bold">Replace trainer</h2>
-  <p className="text-slate-500 text-sm mt-1">Assignment history is retained.</p>
   <form onSubmit={submit} className="mt-5 grid sm:grid-cols-2 gap-4">
    <label className="text-sm font-medium sm:col-span-2">School<select required disabled={busy} className={field} value={schoolId} onChange={e=>changeSchool(e.target.value)}><option value="">Select school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' · '+s.code:''}</option>)}</select></label>
    {!schools.length&&<p className="text-sm text-slate-500 sm:col-span-2">No active schools have an assigned trainer to replace.</p>}
@@ -51,8 +51,7 @@ export function ReplaceTrainerDialog({schools,initialSchoolId,staff,onClose,onDo
     <label className="text-sm font-medium">Trainer name<input required className={field} value={name} onChange={e=>setName(e.target.value)}/></label>
     <label className="text-sm font-medium">Mobile number<input required className={field} type="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label>
     <label className="text-sm font-medium sm:col-span-2">Login email<input required className={field} type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
-    <p className="text-xs text-slate-500 sm:col-span-2">Login created automatically. Password change required on first sign-in.</p>
-   </>:<label className="text-sm font-medium sm:col-span-2">Existing trainer<select required value={incomingId} onChange={e=>setIncoming(e.target.value)} className={field}><option value="">Choose an existing trainer</option>{candidates.map(p=><option value={p.id} key={p.id}>{p.full_name}{p.email?' · '+p.email:''}{p.school_id?' (Assigned)':' (Unassigned)'}{!p.is_active?' (Inactive)':''}</option>)}</select><span className="block text-xs text-slate-500 mt-1">An existing assignment is closed as a transfer. Inactive trainers are activated.</span></label>}
+   </>:<label className="text-sm font-medium sm:col-span-2">Existing trainer<select required value={incomingId} onChange={e=>setIncoming(e.target.value)} className={field}><option value="">Choose an existing trainer</option>{candidates.map(p=><option value={p.id} key={p.id}>{p.full_name}{p.email?' · '+p.email:''}{p.school_id?' (Assigned)':' (Unassigned)'}{!p.is_active?' (Inactive)':''}</option>)}</select>{incomingTrainer&&(incomingTrainer.school_id||!incomingTrainer.is_active)&&<span role="status" className="block text-xs text-slate-500 mt-1">{[incomingTrainer.school_id?'Closes prior assignment':'',!incomingTrainer.is_active?'Activates account':''].filter(Boolean).join(' · ')}</span>}</label>}
    <label className="text-sm font-medium sm:col-span-2">Replacement reason<textarea required maxLength={1000} rows={3} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    <label className="sm:col-span-2 flex items-start gap-2 text-sm font-medium"><input className="mt-1" type="checkbox" checked={leftOrganization} onChange={e=>setLeftOrganization(e.target.checked)}/> Previous trainer left the organization (disable account access).</label>
    </>}
