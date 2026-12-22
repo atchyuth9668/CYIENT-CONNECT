@@ -12,19 +12,20 @@ export const navItems = [
   { name: 'Trainers', href: '/dashboard/trainers', icon: UsersRound, roles: ['admin'], group: 'Directory' },
   { name: 'Service providers', href: '/dashboard/service-providers', icon: Wrench, roles: ['admin'], group: 'Directory' },
   { name: 'Classes & students', href: '/dashboard/roster', icon: GraduationCap, roles: ['admin','trainer'], group: 'Directory' },
-  { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin','trainer'], group: 'Operations' },
+  { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin'], group: 'Operations' },
+  { name: 'My Attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['trainer'], group: 'Operations' },
   { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Leave requests', href: '/dashboard/leave', icon: CalendarDays, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Issue reports', href: '/dashboard/issues', icon: ClipboardList, roles: ['admin','trainer','service_provider'], group: 'Operations' },
   { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
 ]
-export function activeNavigation(pathname: string) {
-  return navItems.find(item => item.href !== '/dashboard' && (pathname === item.href || pathname.startsWith(item.href + '/'))) ?? navItems[0]
+export function activeNavigation(pathname: string, role: Role) {
+  return navItems.find(item => item.roles.includes(role) && item.href !== '/dashboard' && (pathname === item.href || pathname.startsWith(item.href + '/'))) ?? navItems[0]
 }
 export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
-  const active = activeNavigation(pathname)
+  const active = activeNavigation(pathname, role)
   const available = navItems.filter(item => item.roles.includes(role))
   const groups = [...new Set(available.map(item => item.group))]
   return <aside className="workspace-sidebar">

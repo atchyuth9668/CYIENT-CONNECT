@@ -43,7 +43,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;logout:()=>Promise<void>;error:string;children:React.ReactNode}){
-  const current = activeNavigation(usePathname())
+  const current = activeNavigation(usePathname(), profile.role)
   const roles = {admin:'Administrator',trainer:'Trainer',service_provider:'Service provider'}
   const initials = profile.full_name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]?.toUpperCase()).join('') || 'U'
   return <div className="workspace lg:flex">
@@ -52,7 +52,7 @@ function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;lo
         <header className="workspace-header flex items-center justify-between gap-3 px-4 sm:px-8 min-h-17 py-3">
           <nav aria-label="Page location" className="hidden sm:flex items-center text-sm gap-2 min-w-0 text-slate-500">
             {current.group!=='Overview'&&<><span>{current.group}</span><ChevronRight size={14} aria-hidden="true"/></>}
-            <span className="text-slate-800 font-medium truncate">{current.href==='/dashboard/attendance'&&profile.role==='trainer'?'My attendance':current.name}</span>
+            <span className="text-slate-800 font-medium truncate">{current.name}</span>
           </nav>
           <div className="flex items-center gap-3 ml-auto min-w-0">
             <span aria-hidden="true" className="grid place-items-center w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 font-semibold shrink-0">{initials}</span>
