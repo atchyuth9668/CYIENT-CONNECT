@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withMobileAuth, getAuthenticatedStaff, StaffAccessError } from '@/lib/server-supabase'
 import { checkInTrainer, checkOutTrainer, getTrainerAttendanceWorkspace } from '@/actions/attendance'
-import { getIssueReports, getIssueSchools } from '@/actions/issues'
+import { getIssueReports, getIssueSchools,submitIssueReport,updateIssueStatus } from '@/actions/issues'
 import { getSessionSchools, getSessionRoster, getRoboticsSessions, beginRoboticsSession, saveRoboticsSession, cancelRoboticsSessionStart } from '@/actions/robotics-sessions'
 import { getOverviewData } from '@/actions/overview'
-import { getLeaveRequests } from '@/actions/leave'
+import { submitLeaveRequest,approveLeaveRequest } from '@/actions/leave'
 import { istToday } from '@/lib/student-analytics'
+import {getAttendanceMonth,submitRegularization,reviewRegularization} from '@/actions/attendance-policy'
+import {getInbox,markInboxRead,getAssets,getAssessments,getOperationsClasses,getOperationsStudents,recordAssessment,setPushDevice} from '@/actions/operations'
+import {assessmentInput} from '@/lib/operations'
 import { buildWorkQueue } from '@/lib/work-queue'
 
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
@@ -15,6 +18,15 @@ const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const page=z.coerce.number().int().min(0).max(100000)
 const position=z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180),accuracy:z.number().nonnegative(),capturedAt:z.number(),mocked:z.boolean().optional()})
 const mutation=z.discriminatedUnion('action',[
+ z.object({action:z.literal('report_issue'),schoolId:id,category:z.string().max(100),description:z.string().trim().min(1).max(5000),photos:z.array(z.string().max(300)).max(5),requestId:id}),
+ z.object({action:z.literal('transition_issue'),issueId:id,status:z.enum(['inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected']),reason:z.string().max(1000).optional(),photos:z.array(z.string().max(300)).max(5).optional()}),
+ z.object({action:z.literal('request_leave'),schoolId:id,start:day,end:day,reason:z.string().trim().min(1).max(1000),requestId:id}),
+ z.object({action:z.literal('review_leave'),id,reject:z.boolean(),reason:z.string().max(1000)}),
+ z.object({action:z.literal('request_regularization'),id,school:id,day,category:z.enum(['late_arrival','early_departure','missed_in','missed_out','missed_both','multiple_exceptions','gps_technical','official_duty']),reason:z.string().trim().min(1).max(1000),start:z.string().regex(/^\d{2}:\d{2}$/),end:z.string().regex(/^\d{2}:\d{2}$/),proof:z.string().max(300).nullable()}),
+ z.object({action:z.literal('review_regularization'),id,approve:z.boolean(),note:z.string().max(1000)}),
+ z.object({action:z.literal('mark_inbox'),id:id.optional()}),
+ z.object({action:z.literal('record_assessment'),input:assessmentInput}),
+ z.object({action:z.literal('push_device'),token:z.string().max(200),enabled:z.boolean()}),
  z.object({action:z.enum(['clock_in','clock_out']),schoolId:id,position}),
  z.object({action:z.enum(['begin_session','cancel_session']),schoolId:id,id}),
  z.object({action:z.literal('save_session'),input:z.object({id,schoolId:id,classId:id,date:day,duration:z.number().int().min(1).max(1440),topic:z.string().trim().min(1).max(250),remarks:z.string().max(2000),marks:z.array(z.object({student_id:id,status:z.enum(['present','late','absent'])})).min(1).max(2500),editing:z.boolean(),expectedUpdatedAt:z.string().nullable()})}),
@@ -42,7 +54,13 @@ export async function GET(req:NextRequest){return authorized(req,async()=>{
   case 'roster':return getSessionRoster(id.parse(param('schoolId')),id.parse(param('classId')))
   case 'sessions':return getRoboticsSessions(id.parse(param('schoolId')),param('classId')?id.parse(param('classId')):'',page.parse(param('page')||0))
   case 'issues':return getIssueReports(param('schoolId')?id.parse(param('schoolId')):undefined,undefined,page.parse(param('page')||0))
-  case 'leave':return getLeaveRequests()
+  case 'leave':{if(profile.role==='service_provider')throw new StaffAccessError('Leave access required.',403);const {data,error,count}=await supabase.from('leave_requests').select('id,start_date,end_date,reason,status,school:schools(name),trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name)',{count:'exact'}).is('deleted_at',null).order('created_at',{ascending:false}).order('id').range(page.parse(param('page')||0)*50,page.parse(param('page')||0)*50+49);if(error)throw error;return {rows:data,count:count||0,pageSize:50}}
+  case 'regularizations':return getAttendanceMonth(param('month')||istToday().slice(0,7),param('schoolId'))
+  case 'inbox':return getInbox(page.parse(param('page')||0))
+  case 'inventory':return getAssets(id.parse(param('schoolId')),page.parse(param('page')||0))
+  case 'assessments':return getAssessments(id.parse(param('schoolId')),param('classId'),page.parse(param('page')||0))
+  case 'operation_classes':return getOperationsClasses(id.parse(param('schoolId')))
+  case 'operation_students':return getOperationsStudents(id.parse(param('schoolId')),id.parse(param('classId')))
   case 'overview':
   case 'notifications':{
    const today=istToday(),data=await getOverviewData({range:{from:today.slice(0,7)+'-01',to:today},schoolId:(param('schoolId')?id.parse(param('schoolId')):''),classId:'',trainerId:''})
@@ -58,6 +76,15 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
  try{input=JSON.parse(raw)}catch{throw new z.ZodError([])}
  const body=mutation.parse(input)
  switch(body.action){
+  case 'report_issue':return submitIssueReport('',body.schoolId,body.category,body.description,body.photos,body.requestId)
+  case 'transition_issue':return updateIssueStatus(body.issueId,body.status,'','',body.status,undefined,body.reason,body.photos)
+  case 'request_leave':return submitLeaveRequest('',body.schoolId,body.start,body.end,body.reason,body.requestId)
+  case 'review_leave':return approveLeaveRequest(body.id,'',body.reject,body.reason)
+  case 'request_regularization':return submitRegularization(body)
+  case 'review_regularization':return reviewRegularization(body.id,body.approve,body.note)
+  case 'mark_inbox':return markInboxRead(body.id)
+  case 'record_assessment':return recordAssessment(body.input)
+  case 'push_device':return setPushDevice(body.token,body.enabled)
   case 'clock_in':case 'clock_out':{
    const {position:p}=body
    if(p.mocked||Math.abs(Date.now()-p.capturedAt)>120000)return {success:false,error:'Obtain a fresh GPS position without simulated location.'}

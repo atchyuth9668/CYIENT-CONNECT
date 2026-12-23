@@ -8,6 +8,6 @@
     "icon": "./icon.png",
     "ios": {"bundleIdentifier":"com.cyientconnect.mobile","supportsTablet":true},
     "android": {"package":"com.cyientconnect.mobile","adaptiveIcon":{"foregroundImage":"./icon.png","backgroundColor":"#172c45"}},
-    "plugins": [["expo-location", {"locationWhenInUsePermission":"Allow CYIENT Connect to verify your school location when you clock in or out."}], "expo-secure-store"]
+    "plugins": [["expo-location", {"locationWhenInUsePermission":"Allow CYIENT Connect to verify your school location when you clock in or out."}], "expo-secure-store", "expo-notifications"]
   }
 }

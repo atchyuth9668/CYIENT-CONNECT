@@ -1,18 +1,19 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
 import {validateResolutionProofPaths} from '@/lib/issue-attachment-rules'
-import {validRange} from '@/lib/student-analytics'
+import {validRange,istToday} from '@/lib/student-analytics'
+import { priorities,type Priority } from '@/lib/operations'
 import { isIssueCategory } from '@/lib/issue-categories'
 import type { IssueReport, IssueStatus } from '@/types/database'
 
-export async function submitIssueReport(_trainerId:string,schoolId:string,category:string,description:string,beforePhotoUrls:string[] = []) {
+export async function submitIssueReport(_trainerId:string,schoolId:string,category:string,description:string,beforePhotoUrls:string[] = [],requestId?:string) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
-    if (!isIssueCategory(category) || !description.trim()) throw new Error('Choose a category and enter a description.')
+    if (!isIssueCategory(category) || typeof description!=='string'||!description.trim()||description.length>5000||beforePhotoUrls.length>5||requestId&&!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error('Choose a category and enter a description.')
     if (profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('Only the assigned trainer may report an issue for this school.')
     if (beforePhotoUrls.some(path => !path.startsWith(schoolId+'/'+profile.user_id+'/'))) throw new Error('Invalid photo path.')
-    const {data,error}=await supabase.from('issue_reports').insert({trainer_id:profile.id,school_id:schoolId,category,description:description.trim(),status:'reported',current_approval_stage:'service_provider',before_photo_urls:beforePhotoUrls,after_photo_urls:[],idempotency_key:crypto.randomUUID()}).select().single()
-    if(error) throw new Error(error.message)
+    const {data,error}=await supabase.from('issue_reports').insert({trainer_id:profile.id,school_id:schoolId,category,description:description.trim(),status:'reported',current_approval_stage:'service_provider',before_photo_urls:beforePhotoUrls,after_photo_urls:[],idempotency_key:requestId||crypto.randomUUID()}).select().single()
+    if(error){if(error.code==='23505'&&requestId){const previous=await supabase.from('issue_reports').select('*').eq('idempotency_key',requestId).eq('trainer_id',profile.id).eq('school_id',schoolId).maybeSingle();if(previous.data&&previous.data.category===category&&previous.data.description===description.trim()&&JSON.stringify(previous.data.before_photo_urls||[])===JSON.stringify(beforePhotoUrls))return {success:true,data:previous.data}}throw new Error(error.message)}
     return {success:true,data}
   } catch(e) {return {success:false,error:e instanceof Error?e.message:String(e)}}
 }
@@ -42,8 +43,8 @@ export async function getIssueSchools() {
     if(!data||data.length<500)return schools.sort((a,b)=>a.name.localeCompare(b.name))
   }
 }
-export async function getIssueReports(schoolId?:string,trainerId?:string,page=0,status?:IssueStatus,scope?:{from?:string;to?:string;category?:string;open?:boolean;review?:boolean;repair?:boolean;resolvedFrom?:string;resolvedTo?:string}) {
-  const {supabase}=await getAuthenticatedStaff()
+export async function getIssueReports(schoolId?:string,trainerId?:string,page=0,status?:IssueStatus,scope?:{from?:string;to?:string;category?:string;open?:boolean;review?:boolean;repair?:boolean;resolvedFrom?:string;resolvedTo?:string;priority?:Priority;overdue?:boolean;assignedToMe?:boolean}) {
+  const {supabase,profile}=await getAuthenticatedStaff()
   const validId=(id:unknown)=>id===undefined||(typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
   if(!validId(schoolId)||!validId(trainerId)||!Number.isSafeInteger(page)||page<0||page>100000||
     (status!==undefined&&!['reported','inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected'].includes(status)))throw new Error('Invalid issue filters.')
@@ -58,6 +59,9 @@ export async function getIssueReports(schoolId?:string,trainerId?:string,page=0,
   if(range)q=q.gte('created_at',start(range.from)).lt('created_at',end(range.to))
   if(resolvedRange)q=q.eq('resolution_events.action','resolved').gte('resolution_events.created_at',start(resolvedRange.from)).lt('resolution_events.created_at',end(resolvedRange.to))
   if(scope?.category)q=q.eq('category',scope.category)
+  if(scope?.priority){if(!priorities.includes(scope.priority))throw new Error('Invalid priority.');q=q.eq('priority',scope.priority)}
+  if(scope?.overdue)q=q.lt('due_on',istToday()).in('status',['reported','inspected'])
+  if(scope?.assignedToMe){if(profile.role!=='service_provider')throw new Error('Provider access required.');q=q.eq('assigned_provider_id',profile.id)}
   if(scope?.open)q=q.in('status',['reported','inspected','resolved','pending_teacher_approval','pending_admin_approval'])
   if(scope?.review)q=q.in('status',['resolved','pending_teacher_approval','pending_admin_approval'])
   if(scope?.repair)q=q.in('status',['reported','inspected'])

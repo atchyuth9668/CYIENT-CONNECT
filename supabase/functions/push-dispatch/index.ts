@@ -1,0 +1,31 @@
+// Deploy with verify_jwt=true. Only a backend service-role invocation may claim work.
+// No student, school, account or ticket details are put in a notification.
+import {createClient} from 'npm:@supabase/supabase-js@2.120.1'
+const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
+Deno.serve(async req=>{
+ if(req.method!=='POST')return response({error:'Method not allowed'},405)
+ const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),secret=Deno.env.get('PUSH_DISPATCH_SECRET')
+ if(!url||!key||!secret)return response({error:'Dispatch not configured'},503)
+ if(req.headers.get('x-dispatch-secret')!==secret)return response({error:'Not authorized'},403)
+ const accessToken=Deno.env.get('EXPO_ACCESS_TOKEN')
+ if(!accessToken)return response({error:'Expo access token not configured'},503)
+ const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})
+ const {data,error}=await db.rpc('claim_push_notifications',{batch_size:100})
+ if(error)return response({error:'Unable to claim work'},500)
+ const rows=data as {notification_id:string;device_id:string;token:string;kind:string}[]
+ if(!rows.length)return response({accepted:0,failed:0})
+ let tickets:{status:string;id?:string;details?:{error?:string}}[]=[]
+ // The claim is at-most-once to avoid duplicate notifications after an uncertain
+ // request. Failed delivery still leaves a readable durable inbox event.
+ try{
+  const res=await fetch('https://exp.host/--/api/v2/push/send',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify(rows.map(r=>({to:r.token,title:'CYIENT Connect',body:'You have a new workspace update.',data:{screen:'Inbox'},channelId:'workspace'})))})
+  if(res.ok){const payload=await res.json();if(Array.isArray(payload.data))tickets=payload.data}
+ }catch{/* Do not log tokens or payload. */}
+ let accepted=0,failed=0
+ for(let i=0;i<rows.length;i++){const row=rows[i],ticket=tickets[i],ok=ticket?.status==='ok'
+  if(ok)accepted++;else failed++
+  await db.from('push_delivery_log').update({status:ok?'accepted':'failed',ticket_id:ticket?.id||null}).eq('notification_id',row.notification_id).eq('device_id',row.device_id)
+  if(ticket?.details?.error==='DeviceNotRegistered')await db.from('push_devices').update({enabled:false}).eq('id',row.device_id)
+ }
+ return response({accepted,failed})
+})

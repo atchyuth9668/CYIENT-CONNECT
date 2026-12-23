@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ClipboardList, CalendarDays, School, GraduationCap, Wrench, Menu, X, Blocks, Settings, Bell } from 'lucide-react'
+import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ClipboardList, CalendarDays, School, GraduationCap, Wrench, Menu, X, Blocks, Settings, Bell, Boxes, Award, ArrowRightLeft } from 'lucide-react'
 import { useState } from 'react'
 import type { Role } from '@/types/database'
 
@@ -12,6 +12,9 @@ export const navItems = [
   { name: 'Trainers', href: '/dashboard/trainers', icon: UsersRound, roles: ['admin'], group: 'Directory' },
   { name: 'Service providers', href: '/dashboard/service-providers', icon: Wrench, roles: ['admin'], group: 'Directory' },
   { name: 'Classes & students', href: '/dashboard/roster', icon: GraduationCap, roles: ['admin','trainer'], group: 'Directory' },
+  { name: 'Roster progression', href: '/dashboard/roster/progression', icon: ArrowRightLeft, roles: ['admin'], group: 'Directory' },
+  { name: 'Lab inventory', href: '/dashboard/inventory', icon: Boxes, roles: ['admin','trainer'], group: 'Operations' },
+  { name: 'Student assessments', href: '/dashboard/assessments', icon: Award, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin'], group: 'Operations' },
   { name: 'My Attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['trainer'], group: 'Operations' },
   { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'], group: 'Operations' },
@@ -22,7 +25,7 @@ export const navItems = [
   { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
 ]
 export function activeNavigation(pathname: string, role: Role) {
-  return navItems.find(item => item.roles.includes(role) && item.href !== '/dashboard' && (pathname === item.href || pathname.startsWith(item.href + '/'))) ?? navItems[0]
+  return navItems.filter(item => item.roles.includes(role) && item.href !== '/dashboard' && (pathname === item.href || pathname.startsWith(item.href + '/'))).sort((a,b)=>b.href.length-a.href.length)[0] ?? navItems[0]
 }
 export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const pathname = usePathname()

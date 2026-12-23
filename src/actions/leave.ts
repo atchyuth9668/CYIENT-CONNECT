@@ -1,12 +1,14 @@
 'use server'
 import { getAuthenticatedStaff } from '@/lib/server-supabase'
-export async function submitLeaveRequest(_trainerId:string,schoolId:string,startDate:string,endDate:string,reason:string) {
+import {uuid} from '@/lib/operations'
+export async function submitLeaveRequest(_trainerId:string,schoolId:string,startDate:string,endDate:string,reason:string,requestId?:string) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
     if(profile.role !== 'trainer' || profile.school_id !== schoolId) throw new Error('Only assigned trainers can request leave.')
+    if(requestId!==undefined&&!uuid.safeParse(requestId).success) throw new Error('Invalid request identifier.')
     if(!startDate || !endDate || startDate>endDate || !reason.trim()) throw new Error('Enter valid dates and a reason.')
-    const {data,error}=await supabase.from('leave_requests').insert({trainer_id:profile.id,school_id:schoolId,start_date:startDate,end_date:endDate,reason:reason.trim(),status:'pending',idempotency_key:crypto.randomUUID()}).select().single()
-    if(error) throw new Error(error.message)
+    const {data,error}=await supabase.from('leave_requests').insert({trainer_id:profile.id,school_id:schoolId,start_date:startDate,end_date:endDate,reason:reason.trim(),status:'pending',idempotency_key:requestId||crypto.randomUUID()}).select().single()
+    if(error){if(error.code==='23505'&&requestId){const previous=await supabase.from('leave_requests').select('*').eq('idempotency_key',requestId).eq('trainer_id',profile.id).eq('school_id',schoolId).maybeSingle();if(previous.data&&previous.data.start_date===startDate&&previous.data.end_date===endDate&&previous.data.reason===reason.trim())return {success:true,data:previous.data}}throw new Error(error.message)}
     return {success:true,data}
   } catch(e) { return {success:false,error:e instanceof Error?e.message:String(e)} }
 }

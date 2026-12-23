@@ -141,6 +141,9 @@ export interface IssueReport {
   trainer_id: string
   school_id: string
   service_provider_id?: string | null
+  assigned_provider_id?: string | null
+  priority?: 'low' | 'normal' | 'high' | 'urgent'
+  due_on?: string | null
   category: string
   description: string
   status: IssueStatus

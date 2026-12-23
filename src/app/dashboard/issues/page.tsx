@@ -2,6 +2,8 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {validRange} from '@/lib/student-analytics'
 import {validUuid} from '@/lib/robotics-sessions'
+import {IssueTriage} from '@/components/issue-triage'
+import {priorities,type Priority} from '@/lib/operations'
 import {useStaff} from '@/components/staff-context'
 import {getIssueReports,getIssueSchools,submitIssueReport,updateIssueStatus,getIssueApprovalHistory} from '@/actions/issues'
 import {ISSUE_CATEGORIES, issueCategoryLabel} from '@/lib/issue-categories'
@@ -35,7 +37,7 @@ export default function IssuesPage(){
  const [category,setCategory]=useState(''),[description,setDescription]=useState(''),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[history,setHistory]=useState<Record<string,IssueApprovalHistory[]>>({})
  const [resolving,setResolving]=useState<Issue|null>(null),[proofFiles,setProofFiles]=useState<File[]>([]),[proofError,setProofError]=useState('')
  const resolutionDialog=useRef<HTMLDialogElement>(null)
- const [scope,setScope]=useState<{from?:string;to?:string;category?:string;open?:boolean;review?:boolean;repair?:boolean;resolvedFrom?:string;resolvedTo?:string}>({})
+ const [scope,setScope]=useState<{from?:string;to?:string;category?:string;open?:boolean;review?:boolean;repair?:boolean;resolvedFrom?:string;resolvedTo?:string;priority?:Priority;overdue?:boolean;assignedToMe?:boolean}>({})
  const [historyTrainer,setHistoryTrainer]=useState('')
  useEffect(()=>{
   const p=new URLSearchParams(window.location.search),school=p.get('school')||'',selectedStatus=p.get('status')||'',trainer=p.get('trainer')||''
@@ -108,8 +110,10 @@ export default function IssuesPage(){
   <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
    <div className="grid sm:grid-cols-2 gap-3 max-w-3xl">
     <label className="block text-sm font-medium text-slate-700">School<select className={field+' mt-1'} disabled={busy} value={schoolId} onChange={e=>{setSchoolId(e.target.value);setPage(0)}}><option value="">{isAdmin?'All schools':isTrainer?'All accessible schools':'All active schools'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
+    <label className="block text-sm font-medium text-slate-700">Priority<select className={field+' mt-1'} value={scope.priority||''} onChange={e=>{setScope(s=>({...s,priority:(e.target.value||undefined) as Priority|undefined}));setPage(0)}}><option value="">All priorities</option>{priorities.map(p=><option key={p} value={p}>{p[0].toUpperCase()+p.slice(1)}</option>)}</select></label>
     <label className="block text-sm font-medium text-slate-700">Status<select className={field+' mt-1'} disabled={busy} value={status} onChange={e=>{setStatus(e.target.value as IssueStatus|'');setPage(0)}}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    </div>
+   <div className="mt-3 flex items-center flex-wrap gap-4 text-sm"><label className="flex gap-2 items-center"><input type="checkbox" checked={!!scope.overdue} onChange={e=>{setScope(s=>({...s,overdue:e.target.checked}));setPage(0)}}/> Overdue repair</label>{profile.role==='service_provider'&&<label className="flex gap-2 items-center"><input type="checkbox" checked={!!scope.assignedToMe} onChange={e=>{setScope(s=>({...s,assignedToMe:e.target.checked}));setPage(0)}}/> Assigned to me</label>}</div>
    {scoped&&<div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600">{[scope.category&&issueCategoryLabel(scope.category),scope.open&&'Open issues',scope.review&&'Awaiting review',scope.repair&&'Awaiting repair',scope.from&&('Reported: '+scope.from+' – '+scope.to),scope.resolvedFrom&&('Resolved: '+scope.resolvedFrom+' – '+scope.resolvedTo),historyTrainer&&'Selected trainer'].filter(Boolean).map((label,i)=><span key={i} className="rounded-md bg-slate-100 px-2 py-1">{label}</span>)}</div>}
    {(schoolId||status||scoped)&&<button type="button" className="text-sm font-medium text-indigo-600 hover:underline mt-3" onClick={()=>{setSchoolId(isTrainer?profile.school_id||'':'');setStatus('');setScope({});setHistoryTrainer('');setPage(0)}} disabled={busy}>Clear filters</button>}
   </div>
@@ -120,6 +124,7 @@ export default function IssuesPage(){
     const step=steps[r.status],permitted=step&&(profile.role===step.role||isAdmin)
     return <article key={r.id} className="bg-white border rounded-xl p-5 space-y-3">
      <div className="flex justify-between gap-3"><div><p className="font-semibold">{issueCategoryLabel(r.category)}</p><p className="text-sm text-slate-500">{r.school?.name||'School unavailable'}{r.school?.deleted_at?' · Archived':r.school&&!r.school.is_active?' · Inactive':''} · {formatDate(r.created_at)}</p>{r.trainer&&<p className="text-sm text-slate-500">Reported by: {r.trainer.full_name}</p>}</div><span className={'text-xs rounded-full px-3 py-1 h-fit font-medium '+(r.status==='approved'?'bg-emerald-50 text-emerald-700':r.status==='rejected'?'bg-red-50 text-red-700':'bg-indigo-50 text-indigo-700')}>{labels[r.status]}</span></div>
+     <IssueTriage issue={r} admin={isAdmin} actorId={profile.id} provider={profile.role==='service_provider'} refresh={refresh}/>
      <p className="whitespace-pre-wrap break-words">{r.description}</p>{r.rejection_reason&&<p className="text-sm text-red-600">Rejection: {r.rejection_reason}</p>}
      <div className="flex flex-wrap gap-2">{(r.before_photo_urls||[]).filter(p=>!p.startsWith('blob:')).map((p,i)=><button key={p} onClick={()=>photo(p)} className="ui-secondary"><Paperclip size={14}/> Before {i+1}</button>)}{(r.after_photo_urls||[]).map((p,i)=><button key={p} onClick={()=>photo(p)} className="ui-secondary"><Paperclip size={14}/> Proof {i+1}{p.toLowerCase().endsWith('.pdf')?' (PDF)':' (photo)'}</button>)}</div>
      {permitted&&<div className="space-y-2"><div className="flex flex-wrap gap-2"><button disabled={busy} className="bg-indigo-600 text-white px-4 py-2 rounded-lg disabled:opacity-50" onClick={()=>transition(r,step.status)}>{step.label}</button><button disabled={busy} className="border border-red-200 text-red-700 px-4 py-2 rounded-lg" onClick={()=>transition(r,'rejected')}>Reject</button></div></div>}
