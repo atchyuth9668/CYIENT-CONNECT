@@ -1,12 +1,13 @@
 'use client'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
+import type {Credential} from '@/components/temporary-credential'
 import {replaceTrainer} from '@/actions/trainer-history'
 import {indiaToday,currentTrainersForSchool} from '@/lib/trainer-history'
 
 type Person={id:string;full_name:string;school_id:string|null;is_active:boolean;role:string;email?:string|null;deleted_at?:string|null}
 type SchoolOption={id:string;name:string;code?:string}
 const field='w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm mt-1'
-export function ReplaceTrainerDialog({schools,initialSchoolId,staff,onClose,onDone}:{schools:SchoolOption[];initialSchoolId:string;staff:Person[];onClose:()=>void;onDone:()=>void}){
+export function ReplaceTrainerDialog({schools,initialSchoolId,staff,onClose,onDone}:{schools:SchoolOption[];initialSchoolId:string;staff:Person[];onClose:()=>void;onDone:(credential?:Credential)=>void}){
  const ref=useRef<HTMLDialogElement>(null)
  const [schoolId,setSchoolId]=useState(schools.some(s=>s.id===initialSchoolId)?initialSchoolId:'')
  const school=schools.find(s=>s.id===schoolId)
@@ -34,7 +35,7 @@ export function ReplaceTrainerDialog({schools,initialSchoolId,staff,onClose,onDo
   try{
    const result=await replaceTrainer({schoolId:school.id,outgoingId,incomingId:mode==='existing'?incomingId:'',name,phone,email,lastDay,joiningDay,reason,leftOrganization})
    if(!result.success)throw new Error(result.error)
-   ref.current?.close();onDone()
+   ref.current?.close();onDone('temporaryPassword' in result&&result.temporaryPassword?{email,password:result.temporaryPassword,expiresAt:result.expiresAt}:undefined)
   }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
  }
  return <dialog ref={ref} onCancel={e=>{e.preventDefault();if(!busy)onClose()}} aria-labelledby="replace-title" className="fixed m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 p-6 shadow-2xl backdrop:bg-slate-900/50">

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { signIn } from '@/lib/auth'
 import { Blocks, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
@@ -52,6 +53,7 @@ export default function LoginPage() {
             </div>
           </div>
           {error&&<p role="alert" className="text-sm text-red-700 bg-red-50 p-3 rounded-lg">{error}</p>}
+          <Link href="/forgot-password" className="block text-right text-sm text-indigo-700">Forgot password?</Link>
           <button type="submit" disabled={loading} className="ui-primary w-full !py-3">{loading?<Loader2 size={17} className="animate-spin"/>:<ArrowRight size={17}/>} {loading?'Signing in…':'Sign in'}</button>
         </form>
         <p className="mt-8 pt-5 border-t border-slate-200 text-sm text-slate-500">Need access? Contact your administrator.</p>

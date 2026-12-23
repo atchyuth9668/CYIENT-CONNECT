@@ -23,7 +23,7 @@ const user=async(id)=>{await exec('reset role');await q("select set_config('requ
 try {
  await exec(`create role authenticated;create role anon;create role service_role;create schema auth;create schema storage;create schema vault;
  create table vault.decrypted_secrets(name text,decrypted_secret text);
- create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}'::jsonb);create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id) on delete cascade,created_at timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb default '{}'::jsonb);create table auth.mfa_factors(user_id uuid,status text);create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id) on delete cascade,created_at timestamptz);create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
  create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
  create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;
@@ -361,6 +361,32 @@ try {
  assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
  assert.equal((await q('select id from schools'))[0].id,pendingSchool)
  await exec('reset role')
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261223085103_session_security_and_indexes.sql',base),'utf8'))
+ await user(ids.adminUser)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
+ await exec('reset role')
+ await q("insert into auth.mfa_factors values($1,'verified')",[ids.adminUser])
+ await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({aal:'aal1'})])
+ await user(ids.adminUser)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,false)
+ assert.equal((await q('select id from schools')).length,0)
+ await exec('reset role')
+ await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({aal:'aal2'})])
+ await user(ids.adminUser)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,true)
+ await exec('reset role')
+ await q("update auth.users set raw_app_meta_data=jsonb_build_object('cyient_must_change_password',true,'cyient_password_changed_at',(now()-interval '1 minute')::text) where id=$1",[newUser])
+ await q("update auth.sessions set created_at=now()-interval '2 minutes' where id=$1",[newSession])
+ await q("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({session_id:newSession,aal:'aal1'})])
+ await user(newUser)
+ assert.equal((await q('select staff_initial_session_ready() as ready'))[0].ready,false)
+ await exec('reset role')
+ await q("update auth.sessions set created_at=now() where id=$1",[newSession])
+ await user(newUser)
+ assert.equal((await q('select staff_initial_session_ready() as ready'))[0].ready,true)
+ assert.equal((await q('select staff_session_ready() as ready'))[0].ready,false)
+ await exec('reset role')
+ console.log('PASS: MFA enrollment gate and temporary-credential reset session isolation.')
  console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; automatic all-school provider coverage including future schools and deactivation; mandatory per-issue resolution proof and private attachment access; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.message,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}

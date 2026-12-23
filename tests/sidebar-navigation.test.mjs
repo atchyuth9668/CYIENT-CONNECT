@@ -21,11 +21,11 @@ function render(role){
   return renderToStaticMarkup(React.createElement(exports.Sidebar,{role}))
 }
 
-test('trainer sidebar shows My Attendance as its only attendance navigation link',()=>{
+test('trainer sidebar shows My Attendance in desktop navigation and includes the mobile shortcut',()=>{
   const html=render('trainer')
   assert.match(html,/My Attendance/)
   assert.doesNotMatch(html,/Trainer attendance/i)
-  assert.equal((html.match(/href="\/dashboard\/attendance"/g)??[]).length,1)
+  assert.equal((html.match(/href="\/dashboard\/attendance"/g)??[]).length,2)
   assert.match(html,/href="\/dashboard\/attendance" aria-current="page"/)
 })
 
@@ -33,7 +33,7 @@ test('admin sidebar keeps Trainer attendance and service providers have neither 
   const admin=render('admin')
   assert.match(admin,/Trainer attendance/)
   assert.doesNotMatch(admin,/My Attendance/)
-  assert.equal((admin.match(/href="\/dashboard\/attendance"/g)??[]).length,1)
+  assert.equal((admin.match(/href="\/dashboard\/attendance"/g)??[]).length,2)
   assert.doesNotMatch(render('service_provider'),/My Attendance|Trainer attendance|href="\/dashboard\/attendance"/i)
 })
 

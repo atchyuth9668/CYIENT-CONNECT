@@ -1,4 +1,4 @@
-// The Supabase environment provides keys; the initial password is in Vault.
+// Supabase provides keys. New accounts receive unique expiring credentials; Vault is used only for legacy first-login accounts.
 import { createClient } from 'npm:@supabase/supabase-js@2.120.1'
 
 const json = (body: Record<string, unknown>, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -8,6 +8,7 @@ const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const opts = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
 const hex = (data: Uint8Array) => Array.from(data,b=>b.toString(16).padStart(2,'0')).join('')
 const temporaryPassword = () => 'Aa1!' + hex(crypto.getRandomValues(new Uint8Array(18)))
+const expiresAt = () => new Date(Date.now()+72*60*60*1000).toISOString()
 const passwordDigest = async (password: string) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password))))
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -36,7 +37,12 @@ Deno.serve(async req => {
     if (body.action === 'change_password') {
       if (actor.role === 'admin' || user.app_metadata.cyient_must_change_password !== true)
         return json({ error: 'A first-login password change is not required. Sign in again.' }, 400)
+      const {data:initialReady,error:initialError}=await caller.rpc('staff_initial_session_ready')
+      if(initialError||!initialReady)return json({error:'Sign in again with your temporary password and complete verification.'},403)
       const password = typeof body.password === 'string' ? body.password : ''
+      const expiry = user.app_metadata.cyient_initial_password_expires_at
+      if(typeof expiry==='string' && (!Number.isFinite(Date.parse(expiry)) || Date.parse(expiry)<=Date.now()))
+        return json({error:'Your temporary password has expired. Ask the administrator to reset your login.'},403)
       const initialDigest = user.app_metadata.cyient_initial_password_digest
       const reusesTemporary = typeof initialDigest === 'string'
         ? await passwordDigest(password) === initialDigest
@@ -46,7 +52,7 @@ Deno.serve(async req => {
       // Password and protected metadata change together via the official Auth API.
       // The database rejects every session created before this timestamp.
       const { error } = await admin.auth.admin.updateUserById(user.id, {
-        password, app_metadata: { cyient_must_change_password: false, cyient_initial_password_digest: null, cyient_password_changed_at: new Date().toISOString() }
+        password, app_metadata: { cyient_must_change_password: false, cyient_initial_password_digest: null, cyient_initial_password_expires_at:null, cyient_password_changed_at: new Date().toISOString() }
       })
       if (error) return json({ error: error.message }, 400)
       // Revoke refresh sessions; the database cutoff also blocks old access tokens.
@@ -54,10 +60,35 @@ Deno.serve(async req => {
       return json({ success: true })
     }
 
+    if(body.action==='change_current_password'){
+      const {data:ready,error}=await caller.rpc('staff_session_ready')
+      if(error||!ready||!user.email)return json({error:'Sign in and complete verification first.'},403)
+      const current=typeof body.currentPassword==='string'?body.currentPassword:''
+      const password=typeof body.password==='string'?body.password:''
+      if(!current||current===password||password.length<10||new TextEncoder().encode(password).length>72||!password.trim())return json({error:'Choose a different password of at least 10 characters.'},400)
+      const verifier=createClient(url,anon,opts)
+      const {data:verified,error:verifyError}=await verifier.auth.signInWithPassword({email:user.email,password:current})
+      if(verifyError||verified.user?.id!==user.id)return json({error:'Current password is incorrect.'},400)
+      const {error:changeError}=await admin.auth.admin.updateUserById(user.id,{password,app_metadata:{cyient_password_changed_at:new Date().toISOString()}})
+      if(changeError)return json({error:'Password could not be changed.'},400)
+      await admin.auth.admin.signOut(token,'global')
+      return json({success:true})
+    }
+
     if (actor.role !== 'admin' || user.app_metadata.cyient_must_change_password === true)
       return json({ error: 'Administrator access required.' }, 403)
     const { data: ready, error: readyError } = await caller.rpc('staff_session_ready')
     if (readyError || !ready) return json({ error: 'Sign in again.' }, 403)
+
+    if(body.action==='reset_staff_login'){
+      if(typeof body.profileId!=='string'||!uuid.test(body.profileId))return json({error:'Invalid staff profile.'},400)
+      const {data:target,error}=await caller.from('staff_profiles').select('user_id,role,email').eq('id',body.profileId).eq('is_active',true).is('deleted_at',null).maybeSingle()
+      if(error||!target?.user_id||!['trainer','service_provider'].includes(target.role))return json({error:'Select an active linked trainer or provider.'},400)
+      const password=temporaryPassword(),expiry=expiresAt()
+      const {error:resetError}=await admin.auth.admin.updateUserById(target.user_id,{password,app_metadata:{cyient_must_change_password:true,cyient_initial_password_digest:await passwordDigest(password),cyient_initial_password_expires_at:expiry,cyient_password_changed_at:new Date().toISOString()}})
+      if(resetError)return json({error:'Unable to reset login.'},400)
+      return json({success:true,id:body.profileId,temporaryPassword:password,expiresAt:expiry})
+    }
 
     if (body.action === 'update_trainer') {
       const input = body.trainer
@@ -179,8 +210,8 @@ Deno.serve(async req => {
     if (duplicateError) return json({ error: duplicateError.message }, 400)
     if (duplicates?.some(p => p.id !== target)) return json({ error: 'This email already belongs to a staff profile. Use the existing trainer or another email.' }, 409)
 
-    const issuedPassword = isProvider ? temporaryPassword() : await defaultPassword()
-    const metadata = {...(isProvider ? {cyient_initial_password_digest:await passwordDigest(issuedPassword)} : {}),cyient_must_change_password:true}
+    const issuedPassword = temporaryPassword(), expiry=expiresAt()
+    const metadata = {cyient_initial_password_digest:await passwordDigest(issuedPassword),cyient_initial_password_expires_at:expiry,cyient_must_change_password:true}
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email, password: issuedPassword, email_confirm: true,
       app_metadata: metadata, user_metadata: { full_name: name }
@@ -205,7 +236,7 @@ Deno.serve(async req => {
       if (!lookupError && !linked) await admin.auth.admin.deleteUser(userId)
       return json({ error: result.error.message }, 400)
     }
-    return json({ success: true, id: target || result.data, ...(isProvider ? {temporaryPassword:issuedPassword} : {}) })
+    return json({ success: true, id: target || result.data, temporaryPassword:issuedPassword,expiresAt:expiry })
   } catch (e) {
     // Do not log incoming credentials or service keys.
     return json({ error: e instanceof Error ? e.message : 'Unable to complete trainer login operation.' }, 400)

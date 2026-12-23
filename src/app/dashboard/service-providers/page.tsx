@@ -11,7 +11,7 @@ const field='w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm fo
 const outline='inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50'
 const primary='inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50'
 const blank=():ProviderInput=>({full_name:'',phone:'',email:'',is_active:true})
-type Credential={email:string;password:string}
+type Credential={email:string;password:string;expiresAt?:string}
 type Confirm={kind:'archive'|'permanent';provider:ProviderRecord}
 
 export default function ServiceProvidersPage(){
@@ -64,7 +64,7 @@ export default function ServiceProvidersPage(){
     try{
       const result=await saveServiceProvider(form)
       if(!result.success)throw new Error(result.error)
-      if(result.temporaryPassword){setCredential({email:form.email.trim().toLowerCase(),password:result.temporaryPassword});setCopied(false)}
+      if(result.temporaryPassword){setCredential({email:form.email.trim().toLowerCase(),password:result.temporaryPassword,expiresAt:result.expiresAt});setCopied(false)}
       setNotice({type:'success',text:form.id?'Service provider details updated.':'Provider created. School access enabled.'})
       clear();await load()
     }catch(e){setNotice({type:'error',text:msg(e)})}
@@ -74,7 +74,7 @@ export default function ServiceProvidersPage(){
     if(busy)return
     setBusy(true);setNotice(null)
     try{const result=await provisionServiceProvider(p.id);if(!result.success)throw new Error(result.error)
-      if(result.temporaryPassword){setCredential({email:p.email||'',password:result.temporaryPassword});setCopied(false)}
+      if(result.temporaryPassword){setCredential({email:p.email||'',password:result.temporaryPassword,expiresAt:result.expiresAt});setCopied(false)}
       setNotice({type:'success',text:'Service provider login created.'});await load()
     }catch(e){setNotice({type:'error',text:msg(e)})}finally{setBusy(false)}
   }
@@ -109,7 +109,7 @@ export default function ServiceProvidersPage(){
     {notice&&<p role={notice.type==='error'?'alert':'status'} className={'rounded-xl p-4 text-sm '+(notice.type==='success'?'bg-emerald-50 text-emerald-800':'bg-red-50 text-red-800')}>{notice.text}</p>}
     {loadError&&<div role="alert" className="bg-red-50 text-red-800 rounded-xl p-4 text-sm"><p>{loadError}</p><div className="mt-2 flex flex-wrap gap-3"><button type="button" className="font-semibold underline" onClick={()=>void load()}>Retry</button><button type="button" className="font-semibold underline" onClick={()=>window.location.reload()}>Reload page</button></div></div>}
     {credential&&<section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 space-y-3" aria-label="New login credentials">
-      <div className="flex items-center gap-2 font-semibold text-emerald-900"><CheckCircle2 size={20}/> New login credentials</div>
+      <div className="flex items-center gap-2 font-semibold text-emerald-900"><CheckCircle2 size={20}/> New login credentials</div>{credential.expiresAt&&<p className="text-sm">Expires {new Date(credential.expiresAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})} IST</p>}
       <p className="text-sm text-emerald-900">Share privately. Shown once; change required at first sign-in.</p>
       <div className="grid sm:grid-cols-2 gap-3"><div className="rounded-lg bg-white border border-emerald-100 p-3"><p className="text-xs text-slate-500">Email</p><p className="font-medium break-all">{credential.email}</p></div><div className="rounded-lg bg-white border border-emerald-100 p-3"><p className="text-xs text-slate-500">Temporary password</p><p className="font-mono text-sm font-semibold break-all">{credential.password}</p></div></div>
       <div className="flex flex-wrap gap-2"><button className={outline+' bg-white'} type="button" onClick={async()=>{try{await navigator.clipboard.writeText('Email: '+credential.email+'\nTemporary password: '+credential.password);setCopied(true)}catch{setCopied(false);setNotice({type:'error',text:'Clipboard not available. Copy the credentials manually.'})}}}><Clipboard size={16}/>{copied?'Copied':'Copy login details'}</button><button type="button" className={outline+' bg-white'} onClick={()=>{setCredential(null);setCopied(false)}}>Dismiss credentials</button></div>

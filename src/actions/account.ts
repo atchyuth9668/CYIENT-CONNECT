@@ -17,3 +17,13 @@ export async function changeInitialPassword(password:string) {
     return {success:true}
   } catch(e){return {success:false,error:e instanceof Error?e.message:'Could not change the password.'}}
 }
+
+export async function changeCurrentPassword(currentPassword:string,password:string){
+  try{
+    if(typeof currentPassword!=='string'||typeof password!=='string'||password.length<10||new TextEncoder().encode(password).length>72||currentPassword===password)throw new Error('Choose a different password of at least 10 characters.')
+    const supabase=await createServerClient()
+    await trainerAccountOperation(supabase,{action:'change_current_password',currentPassword,password})
+    await supabase.auth.signOut({scope:'local'})
+    return {success:true as const}
+  }catch(e){return {success:false as const,error:e instanceof Error?e.message:'Password change failed.'}}
+}

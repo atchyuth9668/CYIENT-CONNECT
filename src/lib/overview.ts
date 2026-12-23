@@ -31,7 +31,7 @@ export function overviewRange(period:OverviewPeriod,today=istToday(),custom?:Dat
   return {from:range.from,to:today<range.to?today:range.to}
 }
 export function monthKeys(range:DateRange){const keys:string[]=[];let d=new Date(range.from.slice(0,7)+'-01T00:00:00Z');while(d.toISOString().slice(0,7)<=range.to.slice(0,7)){keys.push(d.toISOString().slice(0,7));d=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1))}return keys}
-export function dayKeys(range:DateRange){const keys:string[]=[];let d=new Date(range.from+'T00:00:00Z');while(d.toISOString().slice(0,10)<=range.to){keys.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1)}return keys}
+export function dayKeys(range:DateRange){const keys:string[]=[];const d=new Date(range.from+'T00:00:00Z');while(d.toISOString().slice(0,10)<=range.to){keys.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1)}return keys}
 export const periodDay=(iso:string)=>istToday(new Date(iso))
 export const formatHours=(minutes:number)=>Number((minutes/60).toFixed(1))
 export const formatPercent=(value:number|null)=>value===null?'—':value.toFixed(1)+'%'

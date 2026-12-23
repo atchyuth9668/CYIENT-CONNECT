@@ -29,6 +29,7 @@ function render(section,{role='admin',addSchool=false}={}){
     '@/components/staff-context':{useStaff:()=>({role})},
     '@/lib/gps-settings':{DEFAULT_GPS_ACCURACY_METERS:100,MIN_GPS_ACCURACY_METERS:10,MAX_GPS_ACCURACY_METERS:300},
     '@/components/replace-trainer-dialog':{ReplaceTrainerDialog:()=>null},
+    '@/components/temporary-credential':{TemporaryCredential:()=>null},
     '@/lib/trainer-history':{eligibleReplacementSchools},
     '@/actions/management':{},
   }

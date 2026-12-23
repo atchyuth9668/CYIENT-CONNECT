@@ -8,12 +8,20 @@ const message=(e:unknown)=>e instanceof Error?e.message:String(e)
 export async function getDirectory() {
   const {supabase,profile}=await getAuthenticatedStaff()
   if(profile.role!=='admin') throw new Error('Administrator access required.')
-  const [schools,staff]=await Promise.all([
-    supabase.from('schools').select('*').order('name'),
-    supabase.from('staff_profiles').select('*').neq('role','admin').order('full_name'),
-  ])
-  if(schools.error || staff.error) throw new Error(schools.error?.message || staff.error!.message)
-  return {schools:(schools.data||[]).filter(s=>!s.deleted_at),staff:(staff.data||[]).filter(s=>!s.deleted_at),deletedSchools:(schools.data||[]).filter(s=>s.deleted_at),deletedStaff:(staff.data||[]).filter(s=>s.deleted_at)}
+  async function pages(table:'schools'|'staff_profiles'){
+    const all=[]
+    for(let i=0;;i+=500){
+      let q=supabase.from(table).select('*').order('id').range(i,i+499)
+      if(table==='staff_profiles')q=q.neq('role','admin')
+      const {data,error}=await q
+      if(error)throw new Error(error.message)
+      all.push(...(data||[]))
+      if(!data||data.length<500)return all
+    }
+  }
+  const [schools,staff]=await Promise.all([pages('schools'),pages('staff_profiles')])
+  schools.sort((a,b)=>a.name.localeCompare(b.name));staff.sort((a,b)=>a.full_name.localeCompare(b.full_name))
+  return {schools:schools.filter(s=>!s.deleted_at),staff:staff.filter(s=>!s.deleted_at),deletedSchools:schools.filter(s=>s.deleted_at),deletedStaff:staff.filter(s=>s.deleted_at)}
 }
 
 type SchoolInput={id?:string;name:string;code:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;max_gps_accuracy_meters?:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
@@ -190,4 +198,12 @@ export async function getDashboardStats() {
   return profile.role==='admin' ? [{label:'Active schools',value:schools.count},{label:'Pending leave',value:leave.count},{label:'Open issues',value:issues.count},{label:'Active trainers',value:trainers.count}]
     : profile.role==='trainer'? [{label:'Assigned schools',value:schools.count},{label:'Pending leave',value:leave.count},{label:'Open issues',value:issues.count}]
     : [{label:'Active schools',value:schools.count},{label:'Open issues',value:issues.count}]
+}
+
+export async function resetStaffLogin(id:string){
+  try{
+    const {supabase,profile}=await getAuthenticatedStaff()
+    if(profile.role!=='admin')throw new Error('Administrator access required.')
+    return await trainerAccountOperation(supabase,{action:'reset_staff_login',profileId:id})
+  }catch(e){return {success:false,error:message(e)}}
 }

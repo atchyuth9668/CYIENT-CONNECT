@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ClipboardList, CalendarDays, School, GraduationCap, Wrench, Menu, X, Blocks } from 'lucide-react'
+import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ClipboardList, CalendarDays, School, GraduationCap, Wrench, Menu, X, Blocks, Settings, Bell } from 'lucide-react'
 import { useState } from 'react'
 import type { Role } from '@/types/database'
 
@@ -17,6 +17,8 @@ export const navItems = [
   { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Leave requests', href: '/dashboard/leave', icon: CalendarDays, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Issue reports', href: '/dashboard/issues', icon: ClipboardList, roles: ['admin','trainer','service_provider'], group: 'Operations' },
+  { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, roles: ['admin','trainer','service_provider'], group: 'Workspace' },
+  { name: 'Account settings', href: '/dashboard/settings', icon: Settings, roles: ['admin','trainer','service_provider'], group: 'Workspace' },
   { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
 ]
 export function activeNavigation(pathname: string, role: Role) {
@@ -28,6 +30,8 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const active = activeNavigation(pathname, role)
   const available = navItems.filter(item => item.roles.includes(role))
   const groups = [...new Set(available.map(item => item.group))]
+  const mobilePaths=role==='trainer'?['/dashboard','/dashboard/attendance','/dashboard/students','/dashboard/issues']:role==='service_provider'?['/dashboard','/dashboard/issues','/dashboard/notifications','/dashboard/settings']:['/dashboard','/dashboard/schools','/dashboard/attendance','/dashboard/notifications']
+  const shortNames:Record<string,string>={'/dashboard':'Home','/dashboard/attendance':'Attendance','/dashboard/students':'Sessions','/dashboard/issues':'Issues','/dashboard/schools':'Schools','/dashboard/notifications':'Updates','/dashboard/settings':'Account'}
   return <aside className="workspace-sidebar">
     <div className="flex items-center justify-between gap-3 px-5 h-17 border-b border-slate-200">
       <Link href="/dashboard" onClick={()=>setOpen(false)} className="flex items-center gap-3 min-w-0">
@@ -44,5 +48,6 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
         </Link>)}</div>
       </div>)}
     </nav>
+    <nav className="mobile-bottom-nav" aria-label="Mobile shortcuts">{mobilePaths.map(href=>{const item=available.find(i=>i.href===href);return item&&<Link key={href} href={href} aria-current={active.href===href?'page':undefined} onClick={()=>setOpen(false)}><item.icon size={21}/><span>{shortNames[href]}</span></Link>})}<button onClick={()=>{setOpen(v=>!v);window.scrollTo({top:0,behavior:'auto'})}} aria-expanded={open} aria-controls="workspace-navigation"><Menu size={21}/><span>More</span></button></nav>
   </aside>
 }

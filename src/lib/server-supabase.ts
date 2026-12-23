@@ -1,9 +1,20 @@
 import 'server-only'
 import { createServerClient as createSSRClient } from '@supabase/ssr'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import type { StaffProfile } from '@/types/database'
 
-export async function createServerClient() {
+const mobileRequest = new AsyncLocalStorage<{ client: SupabaseClient; token: string }>()
+export function withMobileAuth<T>(token: string, work: () => Promise<T>): Promise<T> {
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL, key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if(!url||!key) throw new Error('Supabase configuration is missing.')
+  const client=createClient(url,key,{global:{headers:{Authorization:'Bearer '+token}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}})
+  return mobileRequest.run({client,token},work)
+}
+export async function createServerClient():Promise<SupabaseClient> {
+  const mobile=mobileRequest.getStore()
+  if(mobile)return mobile.client
   const cookieStore = await cookies()
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -29,7 +40,7 @@ export class StaffAccessError extends Error {
 
 export async function getAuthenticatedStaff() {
   const supabase = await createServerClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const { data: { user }, error: authError } = await supabase.auth.getUser(mobileRequest.getStore()?.token)
   if (authError || !user) throw new StaffAccessError('Your session has expired. Please sign in again.',401)
   if (user.app_metadata.cyient_must_change_password === true) throw new StaffAccessError('Change your temporary password before using the workspace.',403)
   const { data: ready, error: readinessError } = await supabase.rpc('staff_session_ready')
@@ -43,8 +54,8 @@ export async function getAuthenticatedStaff() {
 }
 
 // Invoke the protected Supabase Edge Function with the caller's verified session.
-// The service-role key and shared trainer password never leave the Edge Function.
-// A new provider's unique temporary credential is returned only to the creating admin.
+// The service-role key never leaves the Edge Function.
+// A unique temporary credential is returned only to the creating administrator.
 export async function trainerAccountOperation(supabase: Awaited<ReturnType<typeof createServerClient>>, body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke('trainer-accounts', { body })
   if (error) {
@@ -55,5 +66,5 @@ export async function trainerAccountOperation(supabase: Awaited<ReturnType<typeo
     throw new Error(detail || 'Could not complete the trainer account operation. Please retry.')
   }
   if (!data?.success) throw new Error(data?.error || 'Trainer account operation failed.')
-  return data as { success: true; id?: string; temporaryPassword?: string }
+  return data as { success: true; id?: string; temporaryPassword?: string; expiresAt?: string }
 }

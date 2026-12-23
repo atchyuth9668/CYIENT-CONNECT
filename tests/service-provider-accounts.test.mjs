@@ -18,7 +18,7 @@ function setup({role='admin',metadata={},rpcFailure=false}={}){
   auth:{getUser:async()=>({data:{user:authUser}})},
   rpc:async(name,args)=>{
    calls.push({kind:'rpc',name,args})
-   if(name==='staff_session_ready')return {data:true}
+   if(name==='staff_session_ready'||name==='staff_initial_session_ready')return {data:true}
    if(name==='save_service_provider')return rpcFailure?{error:{message:'School changed'}}:{data:'new-provider-id'}
    return {error:{message:'Unexpected RPC'}}
   },
@@ -57,6 +57,7 @@ test('administrator creates a unique temporary provider login with protected fir
  const created=x.calls.find(c=>c.kind==='create').args
  assert.equal(created.password,result.data.temporaryPassword)
  assert.equal(created.app_metadata.cyient_must_change_password,true)
+ assert.ok(Date.parse(created.app_metadata.cyient_initial_password_expires_at)>Date.now())
  assert.equal(created.app_metadata.cyient_initial_password_digest.length,64)
  assert.notEqual(created.password,created.app_metadata.cyient_initial_password_digest)
  const rpc=x.calls.find(c=>c.name==='save_service_provider')

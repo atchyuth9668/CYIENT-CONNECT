@@ -21,7 +21,7 @@ export async function saveServiceProvider(input:ProviderInput) {
       school_ids:[],login_user_id:null
     })
     if(error)throw new Error(error.message)
-    return {success:true as const,id:data as string,temporaryPassword:undefined as string|undefined}
+    return {success:true as const,id:data as string,temporaryPassword:undefined as string|undefined,expiresAt:undefined as string|undefined}
   }catch(e){return {success:false as const,error:errorMessage(e)}}
 }
 export async function provisionServiceProvider(id:string) {
