@@ -17,7 +17,7 @@ export type Asset={id:string;school_id:string;asset_tag:string;name:string;categ
 export type AssetHistory={id:string;changed_at:string;quantity_before:number|null;damaged_before:number|null;quantity_after:number;damaged_after:number;notes:string;archived:boolean}
 export type Assessment={id:string;student_id:string;class_id:string;student_name:string;class_name:string;assessed_on:string;skill:typeof skills[number];score:number;remarks:string}
 export type Promotion={id:string;student_name:string;from_class_name:string;to_class_name:string;academic_year:number;promoted_at:string}
-export type InboxItem={id:string;kind:'issue'|'attendance'|'leave';title:string;target_id:string;created_at:string;read_at:string|null}
+export type InboxItem={id:string;kind:'issue'|'attendance'|'leave'|'report'|'inventory';title:string;target_id:string;created_at:string;read_at:string|null}
 export type Page<T>={rows:T[];count:number;pageSize:number}
 export const yearLabel=(year:number)=>year+'–'+String(year+1).slice(-2)
 export function stockStatus(a:Pick<Asset,'quantity'|'damaged'|'minimum_stock'|'archived'>){return a.archived?'Archived':a.quantity-a.damaged<a.minimum_stock?'Low stock':a.damaged>0?'Needs repair':'Available'}

@@ -9,6 +9,7 @@ import { Sidebar, activeNavigation } from '@/components/sidebar'
 import { ChevronRight, LogOut, Loader2 } from 'lucide-react'
 import type { StaffProfile } from '@/types/database'
 import FirstPasswordChange from '@/components/first-password-change'
+import {isOversight} from '@/lib/expansion'
 import { ProfileContext } from '@/components/staff-context'
 
 
@@ -53,8 +54,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;logout:()=>Promise<void>;error:string;children:React.ReactNode}){
-  const current = activeNavigation(usePathname(), profile.role)
-  const roles = {admin:'Administrator',trainer:'Trainer',service_provider:'Service provider'}
+  const pathname=usePathname(),current=activeNavigation(pathname, profile.role)
+  const restricted=isOversight(profile.role)&&!['/dashboard','/dashboard/notifications','/dashboard/settings','/dashboard/scheduled-reports'].includes(pathname)
+  const roles = {admin:'Administrator',trainer:'Trainer',service_provider:'Service provider',school_coordinator:'School coordinator',regional_manager:'Regional manager'}
   const initials = profile.full_name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]?.toUpperCase()).join('') || 'U'
   return <div className="workspace lg:flex">
       <Sidebar role={profile.role} />
@@ -71,7 +73,7 @@ function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;lo
           </div>
         </header>
         {error && <p role="alert" className="p-4 bg-red-50 text-red-700">{error}</p>}
-        <main id="main-content" className="workspace-content">{children}</main>
+        <main id="main-content" className="workspace-content">{restricted?<p role="alert">This page is not available to your role.</p>:children}</main>
       </div>
     </div>
 }

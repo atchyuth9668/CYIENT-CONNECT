@@ -6,8 +6,34 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./icon.png",
-    "ios": {"bundleIdentifier":"com.cyientconnect.mobile","supportsTablet":true},
-    "android": {"package":"com.cyientconnect.mobile","adaptiveIcon":{"foregroundImage":"./icon.png","backgroundColor":"#172c45"}},
-    "plugins": [["expo-location", {"locationWhenInUsePermission":"Allow CYIENT Connect to verify your school location when you clock in or out."}], "expo-secure-store", "expo-notifications"]
+    "ios": {
+      "bundleIdentifier": "com.cyientconnect.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.cyientconnect.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./icon.png",
+        "backgroundColor": "#172c45"
+      }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow CYIENT Connect to verify your school location when you clock in or out."
+        }
+      ],
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow CYIENT Connect to scan lab asset QR labels.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ]
+    ]
   }
 }

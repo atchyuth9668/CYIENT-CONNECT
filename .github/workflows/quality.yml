@@ -23,3 +23,19 @@ jobs:
       - run: npm test
       - run: npm run test:db
       - run: npm run build
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: build-only-placeholder
+      EXPO_PUBLIC_API_URL: https://example.invalid/api/mobile/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx expo export --platform android --output-dir /tmp/cyient-android
+      - run: npx expo export --platform ios --output-dir /tmp/cyient-ios

@@ -84,20 +84,20 @@ export async function saveTriage(input:unknown){return safe(async()=>{
  return data as string
 })}
 export async function getInbox(page=0):Promise<Page<InboxItem>&{unread:number}>{
- const {supabase,profile}=await getAuthenticatedStaff();pageSchema.parse(page)
+ const {supabase,profile}=await getAuthenticatedStaff(true);pageSchema.parse(page)
  const [items,unread]=await Promise.all([supabase.from('staff_notifications').select('id,kind,title,target_id,created_at,read_at',{count:'exact'}).eq('recipient_id',profile.id).order('created_at',{ascending:false}).order('id').range(page*PAGE_SIZE,page*PAGE_SIZE+PAGE_SIZE-1),supabase.from('staff_notifications').select('id',{head:true,count:'exact'}).eq('recipient_id',profile.id).is('read_at',null)])
  if(items.error||unread.error)throw new Error('Unable to load your inbox.')
  return {rows:(items.data||[]) as InboxItem[],count:items.count||0,pageSize:PAGE_SIZE,unread:unread.count||0}
 }
 export async function markInboxRead(id?:string){return safe(async()=>{
- const {supabase,profile}=await getAuthenticatedStaff()
+ const {supabase,profile}=await getAuthenticatedStaff(true)
  let q=supabase.from('staff_notifications').update({read_at:new Date().toISOString()}).eq('recipient_id',profile.id).is('read_at',null)
  if(id)q=q.eq('id',uuid.parse(id))
  const {error}=await q;if(error)throw new Error(error.message);return true
 })}
 
 export async function setPushDevice(token:string,enabled:boolean){return safe(async()=>{
- const {supabase,profile}=await getAuthenticatedStaff()
+ const {supabase,profile}=await getAuthenticatedStaff(true)
  if(typeof token!=='string'||token.length>200||!/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/.test(token)||typeof enabled!=='boolean')throw new Error('Invalid device token.')
  const {data,error}=await supabase.from('push_devices').select('id').eq('token',token).eq('staff_id',profile.id).maybeSingle()
  if(error)throw new Error(error.message)

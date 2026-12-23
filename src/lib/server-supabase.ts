@@ -38,7 +38,7 @@ export class StaffAccessError extends Error {
   constructor(message:string,readonly status:401|403){super(message)}
 }
 
-export async function getAuthenticatedStaff() {
+export async function getAuthenticatedStaff(allowOversight=false) {
   const supabase = await createServerClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser(mobileRequest.getStore()?.token)
   if (authError || !user) throw new StaffAccessError('Your session has expired. Please sign in again.',401)
@@ -50,6 +50,7 @@ export async function getAuthenticatedStaff() {
     .eq('user_id', user.id).eq('is_active', true).is('deleted_at', null).maybeSingle()
   if (error) throw new Error('Could not load your staff profile: ' + error.message)
   if (!data) throw new StaffAccessError('No active staff profile is linked to your account. Contact your administrator.',403)
+  if(!allowOversight&&['school_coordinator','regional_manager'].includes(data.role))throw new StaffAccessError('This workspace is limited to school summaries.',403)
   return { supabase, profile: data as StaffProfile }
 }
 

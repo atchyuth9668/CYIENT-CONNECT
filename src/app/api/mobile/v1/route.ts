@@ -10,6 +10,8 @@ import { istToday } from '@/lib/student-analytics'
 import {getAttendanceMonth,submitRegularization,reviewRegularization} from '@/actions/attendance-policy'
 import {getInbox,markInboxRead,getAssets,getAssessments,getOperationsClasses,getOperationsStudents,recordAssessment,setPushDevice} from '@/actions/operations'
 import {assessmentInput} from '@/lib/operations'
+import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots} from '@/actions/expansion'
+import {isOversight,advanceInput} from '@/lib/expansion'
 import { buildWorkQueue } from '@/lib/work-queue'
 
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
@@ -18,6 +20,7 @@ const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const page=z.coerce.number().int().min(0).max(100000)
 const position=z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180),accuracy:z.number().nonnegative(),capturedAt:z.number(),mocked:z.boolean().optional()})
 const mutation=z.discriminatedUnion('action',[
+ z.object({action:z.literal('advance_curriculum'),input:advanceInput}),
  z.object({action:z.literal('report_issue'),schoolId:id,category:z.string().max(100),description:z.string().trim().min(1).max(5000),photos:z.array(z.string().max(300)).max(5),requestId:id}),
  z.object({action:z.literal('transition_issue'),issueId:id,status:z.enum(['inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected']),reason:z.string().max(1000).optional(),photos:z.array(z.string().max(300)).max(5).optional()}),
  z.object({action:z.literal('request_leave'),schoolId:id,start:day,end:day,reason:z.string().trim().min(1).max(1000),requestId:id}),
@@ -34,14 +37,20 @@ const mutation=z.discriminatedUnion('action',[
 async function authorized(req:NextRequest,work:()=>Promise<unknown>){
  const token=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9._-]{20,8192})$/i)?.[1]
  if(!token)return reply({error:'Sign in first.'},401)
- try{return await withMobileAuth(token,async()=>{await getAuthenticatedStaff();return reply(await work())})}
+ try{return await withMobileAuth(token,async()=>{await getAuthenticatedStaff(true);return reply(await work())})}
  catch(e){if(e instanceof StaffAccessError)return reply({error:e.message},e.status);if(e instanceof z.ZodError)return reply({error:'Invalid request.'},400);return reply({error:'Request could not be completed. Please retry.'},500)}
 }
 export async function GET(req:NextRequest){return authorized(req,async()=>{
  const action=req.nextUrl.searchParams.get('action'), param=(name:string)=>req.nextUrl.searchParams.get(name)||''
- const {profile,supabase}=await getAuthenticatedStaff()
+ const {profile,supabase}=await getAuthenticatedStaff(true)
+ if(isOversight(profile.role)&&!['profile','inbox','school_summary','report_snapshots'].includes(action||''))throw new StaffAccessError('Oversight access only.',403)
  switch(action){
-  case 'profile':return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id}
+  case 'asset_qr':return findAssetByQr(param('label'))
+ case 'curriculum':return getCurriculum(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0))
+ case 'curriculum_sessions':return curriculumSessions(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0))
+ case 'school_summary':return getSchoolSummaries(param('from'),param('to'))
+ case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
+ case 'profile':return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id}
   case 'attendance':return getTrainerAttendanceWorkspace()
   case 'schools':return getIssueSchools()
   case 'classes':{
@@ -75,7 +84,10 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
  let input:unknown
  try{input=JSON.parse(raw)}catch{throw new z.ZodError([])}
  const body=mutation.parse(input)
+ const {profile}=await getAuthenticatedStaff(true)
+ if(isOversight(profile.role)&&!['mark_inbox','push_device'].includes(body.action))throw new StaffAccessError('Oversight access only.',403)
  switch(body.action){
+  case 'advance_curriculum':return advanceCurriculum(body.input)
   case 'report_issue':return submitIssueReport('',body.schoolId,body.category,body.description,body.photos,body.requestId)
   case 'transition_issue':return updateIssueStatus(body.issueId,body.status,'','',body.status,undefined,body.reason,body.photos)
   case 'request_leave':return submitLeaveRequest('',body.schoolId,body.start,body.end,body.reason,body.requestId)

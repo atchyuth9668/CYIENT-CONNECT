@@ -83,7 +83,7 @@ Deno.serve(async req => {
     if(body.action==='reset_staff_login'){
       if(typeof body.profileId!=='string'||!uuid.test(body.profileId))return json({error:'Invalid staff profile.'},400)
       const {data:target,error}=await caller.from('staff_profiles').select('user_id,role,email').eq('id',body.profileId).eq('is_active',true).is('deleted_at',null).maybeSingle()
-      if(error||!target?.user_id||!['trainer','service_provider'].includes(target.role))return json({error:'Select an active linked trainer or provider.'},400)
+      if(error||!target?.user_id||!['trainer','service_provider','school_coordinator','regional_manager'].includes(target.role))return json({error:'Select an active linked staff account.'},400)
       const password=temporaryPassword(),expiry=expiresAt()
       const {error:resetError}=await admin.auth.admin.updateUserById(target.user_id,{password,app_metadata:{cyient_must_change_password:true,cyient_initial_password_digest:await passwordDigest(password),cyient_initial_password_expires_at:expiry,cyient_password_changed_at:new Date().toISOString()}})
       if(resetError)return json({error:'Unable to reset login.'},400)
@@ -167,8 +167,14 @@ Deno.serve(async req => {
     let trainer: Record<string, unknown>, args: Record<string, unknown> = {}
     let rpc: string | null = null
     let target: string | null = null
+    const isOversight=body.action==='create_oversight'
     const isProvider = body.action === 'create_service_provider' || body.action === 'provision_service_provider'
-    if (body.action === 'create_school') {
+    if(isOversight){
+      const a=body.oversight
+      if(!a||!['school_coordinator','regional_manager'].includes(a.role)||!Array.isArray(a.schools)||a.schools.length<1||a.schools.length>200||a.schools.some((s:unknown)=>typeof s!=='string'||!uuid.test(s))||new Set(a.schools).size!==a.schools.length||(a.role==='school_coordinator'&&a.schools.length!==1)||typeof a.active!=='boolean'||text(a.name).length>150)return json({error:'Select valid school assignments.'},400)
+      trainer={full_name:a.name,email:a.email,phone:''}
+      rpc='save_oversight';args={target:null,role_name:a.role,school_ids:a.schools,active:a.active,new_name:text(a.name),new_email:cleanEmail(a.email)}
+    } else if (body.action === 'create_school') {
       const school = body.school
       trainer = body.trainer
       if (!school || !trainer || !text(school.name) || !text(school.code) || !text(school.maps_url))
@@ -204,7 +210,7 @@ Deno.serve(async req => {
     } else return json({ error: 'Unknown operation.' }, 400)
 
     const email = cleanEmail(trainer.email), name = text(trainer.full_name), phone = text(trainer.phone)
-    if (!emailPattern.test(email) || !name || (!target && !/^\+?[0-9 ()-]{7,25}$/.test(phone)))
+    if (!emailPattern.test(email) || !name || (!target && !isOversight && !/^\+?[0-9 ()-]{7,25}$/.test(phone)))
       return json({ error: 'Enter a valid staff name, email address and mobile number.' }, 400)
     const { data: duplicates, error: duplicateError } = await caller.from('staff_profiles').select('id').ilike('email', email)
     if (duplicateError) return json({ error: duplicateError.message }, 400)
@@ -227,6 +233,7 @@ Deno.serve(async req => {
     let result
     if (rpc === 'create_school_with_trainer') result = await caller.rpc(rpc, { ...args, trainer_data: details })
     else if (rpc === 'replace_school_trainer') result = await caller.rpc(rpc, { ...args, new_trainer: details })
+    else if(rpc==='save_oversight')result=await caller.rpc(rpc,{...args,new_user:userId})
     else if (rpc === 'save_service_provider') result = await caller.rpc(rpc,{...args,provider_data:{full_name:name,phone,email,is_active:body.provider.is_active===true},login_user_id:userId})
     else result = await caller.from('staff_profiles').update({ user_id: userId, email }).eq('id', target!).eq('role',isProvider?'service_provider':'trainer').is('user_id', null).eq('is_active', true).is('deleted_at', null).select('id').single()
     if (result.error) {

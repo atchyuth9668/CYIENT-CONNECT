@@ -22,3 +22,5 @@ Create an Expo/EAS project, set EXPO_PUBLIC_EAS_PROJECT_ID in the mobile build a
 
 ## Release gates still required
 Real Android/iOS device testing, location/permission and interrupted-network scenarios, account recovery, secure-storage behavior, accessibility and device-size testing, store signing and privacy disclosures. The complete administrative editing directory, bulk roster workflow and reporting remain web-first. Native push delivery infrastructure and background synchronisation are not activated. The web app remains the management interface until native feature parity is verified.
+
+See [pilot and release runbook](../docs/pilot-release.md) for release preflight, separate staging, EAS configuration, signing, device matrix and release gates. QR scanning, curriculum tracking and read-only delegated school performance screens are integrated in native source.

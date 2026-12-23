@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'trainer' | 'service_provider'
+export type Role = 'admin' | 'trainer' | 'service_provider' | 'school_coordinator' | 'regional_manager'
 
 export type AttendanceStatus = 'present' | 'late' | 'absent'
 
