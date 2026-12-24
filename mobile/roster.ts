@@ -1,8 +1,9 @@
+import {validateProfile,type ProfileInput} from './profile.ts'
 import type {SupabaseClient} from '@supabase/supabase-js'
 export type School={id:string;name:string;code:string;is_active:boolean}
 export type RosterClass={id:string;name:string;grade:string|null;section:string|null;is_active:boolean}
 export type RosterStudent={id:string;full_name:string;roll_number:string|null;is_active:boolean}
-export type AccountDetails={full_name:string;email:string;phone:string|null;school:School|null}
+export type AccountDetails={full_name:string;email:string;phone:string|null;date_of_birth:string|null;address:string|null;school:School|null}
 export type ClassInput={name:string;grade:string;section:string|null}
 export function classRecord(gradeInput:string,sectionInput:string):ClassInput{
  let grade=gradeInput.trim().replace(/\s+/g,' ').replace(/^(?:class|grade)\s+/i,'').trim()
@@ -42,7 +43,9 @@ async function schoolById(db:SupabaseClient,id:string){const {data,error}=await 
 export async function accountDetails(db:SupabaseClient,staffId:string,userId:string):Promise<AccountDetails>{
  const {data,error}=await db.from('staff_profiles').select('full_name,email,phone,school_id').eq('id',staffId).eq('user_id',userId).is('deleted_at',null).single()
  if(error)throw error
- return {full_name:data.full_name,email:data.email,phone:data.phone,school:data.school_id?await schoolById(db,data.school_id):null}
+ const {data:personal,error:privateError}=await db.rpc('my_personal_details')
+ if(privateError)throw new Error('Could not load personal details. Try again.')
+ return {full_name:data.full_name,email:data.email,phone:data.phone,date_of_birth:personal?.date_of_birth??null,address:personal?.address??null,school:data.school_id?await schoolById(db,data.school_id):null}
 }
 export function createRosterSource(db:SupabaseClient,schoolId:string):RosterSource{
  const classes=()=>pages<RosterClass>((a,b)=>db.from('classes').select(classFields).eq('school_id',schoolId).is('deleted_at',null).order('name').order('id').range(a,b))
@@ -71,3 +74,5 @@ export function createRosterSource(db:SupabaseClient,schoolId:string):RosterSour
  }
 }
 export function humanError(e:unknown){return typeof e==='object'&&e!==null&&'message' in e?String(e.message):'Unable to complete the request. Try again.'}
+
+export async function saveAccountDetails(db:SupabaseClient,input:ProfileInput){const args=validateProfile(input);const {error}=await db.rpc('save_my_personal_details',args);if(error)throw new Error('Could not save profile. Sign in again or try later.');return args.p_name}

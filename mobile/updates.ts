@@ -1,5 +1,5 @@
 export const RELEASE_REPO='atchyuth9668/CYIENT-CONNECT'
-export const VERSION='2.2.0'
+export const VERSION='2.3.0'
 export type UpdateRelease={version:string;url:string;notes:string}
 function parts(v:string){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v);return m?m.slice(1).map(Number):null}
 export function newerVersion(candidate:string,current:string){const a=parts(candidate),b=parts(current);if(!a||!b)return false;for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];return false}

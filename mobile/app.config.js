@@ -3,7 +3,7 @@ module.exports = ({config}) => {
   const pilot = process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT === '1';
   return {
     ...config,
-    name: pilot ? 'CYIENT Connect Pilot' : config.name,
+    name: config.name,
     userInterfaceStyle: 'automatic',
     android: {
       ...config.android,

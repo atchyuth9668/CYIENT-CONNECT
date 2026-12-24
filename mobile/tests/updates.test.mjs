@@ -15,10 +15,10 @@ test('installed version matches the package and build',()=>{
 test('only a newer official Android release with the exact APK is offered',()=>{
  const tag='android-v2.3.0',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
  const good={tag_name:tag,draft:false,prerelease:false,body:'Update',assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]}
- assert.deepEqual(releaseFromGitHub(good),{version:'2.3.0',url,notes:'Update'})
- assert.equal(releaseFromGitHub({...good,prerelease:true}),null)
+ assert.deepEqual(releaseFromGitHub(good,'2.2.0'),{version:'2.3.0',url,notes:'Update'})
+ assert.equal(releaseFromGitHub({...good,prerelease:true},'2.2.0'),null)
  assert.equal(releaseFromGitHub({...good,tag_name:'android-v2.2.0'}),null)
- assert.equal(releaseFromGitHub({...good,assets:[{name:'CYIENT-Connect.apk',browser_download_url:'https://evil.example/app.apk'}]}),null)
+ assert.equal(releaseFromGitHub({...good,assets:[{name:'CYIENT-Connect.apk',browser_download_url:'https://evil.example/app.apk'}]},'2.2.0'),null)
 })
 test('offline/network failures do not report a false update',async()=>{
  assert.equal(await checkUpdate(VERSION,async()=>({status:404,ok:false})),null)

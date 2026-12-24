@@ -7,11 +7,12 @@ import * as SecureStore from 'expo-secure-store'
 import * as Location from 'expo-location'
 import * as Crypto from 'expo-crypto'
 import {AdminDirectoryScreen,AdminRecords} from './Admin'
+import {saveReport,type ReportInput} from './reports'
 import {UpdateScreen} from './Updates'
 import {checkUpdate,type UpdateRelease} from './updates'
 import {ProfileScreen,RecoveryScreen} from './Account'
 import {RosterScreen} from './Roster'
-import {accountDetails,createRosterSource} from './roster'
+import {accountDetails,saveAccountDetails,createRosterSource} from './roster'
 import {saveDraft,readDraft,clearDraft} from './drafts'
 import {MobileSummary} from './Expansion'
 import {MobileIssues,MobileMore,disableDevice} from './Operations'
@@ -39,6 +40,7 @@ async function request<T>(action:string,params:Record<string,string>={},body?:un
  }catch(e){if(controller.signal.aborted||e instanceof TypeError)throw new Error(body?'Connection interrupted. Check the record before retrying.':'Unable to connect. Check your internet connection.');throw e}finally{clearTimeout(timeout)}
 }
 const adminRequest=<T,>(action:string,params?:Record<string,string>,body?:unknown)=>request<T>(action,params,body,true)
+async function downloadReport(input:ReportInput){const {data:{session}}=await db.auth.getSession();if(!session)throw new Error('Sign in first.');return saveReport(apiUrl,session.access_token,input)}
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wrong.'
 export default function App(){return <SafeAreaProvider><DesignProvider><Workspace/></DesignProvider></SafeAreaProvider>}
 function Workspace(){
@@ -99,9 +101,9 @@ function Workspace(){
  {route==='Settings'&&<Settings/>}
  {route==='Updates'&&<UpdateScreen available={availableUpdate} check={()=>void checkForUpdate()} checking={checkingUpdate} error={updateError} checked={updateChecked}/>}
  {profile.role==='admin'&&['Schools','Trainers','Providers'].includes(route)&&<AdminDirectoryScreen key={route} screen={route as 'Schools'|'Trainers'|'Providers'} request={adminRequest} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
- {profile.role==='admin'&&['AdminAttendance','AdminStudents'].includes(route)&&<AdminRecords key={route} kind={route==='AdminAttendance'?'attendance':'students'} request={adminRequest}/>}
+ {profile.role==='admin'&&['AdminAttendance','AdminStudents'].includes(route)&&<AdminRecords key={route} kind={route==='AdminAttendance'?'attendance':'students'} request={adminRequest} download={downloadReport}/>}
 
- {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={()=>accountDetails(db,profile.id,session!.user.id)} navigate={navigate} signOut={signOut}/>}
+ {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={()=>accountDetails(db,profile.id,session!.user.id)} save={async input=>{const name=await saveAccountDetails(db,input);setProfile(p=>p?{...p,name}:p)}} navigate={navigate} signOut={signOut}/>}
  {route==='Roster'&&(rosterSource?<RosterScreen source={rosterSource}/>:<Empty title="No school assigned" icon="school-outline" detail="Contact your administrator."/>)}
  {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster','Updates','Trainers','Providers','AdminAttendance','AdminStudents'].includes(route)&&!(route==='Schools'&&profile.role==='admin')&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
 
