@@ -5,7 +5,9 @@ import {VERSION,newerVersion,releaseFromGitHub,RELEASE_REPO,checkUpdate} from '.
 test('installed version matches the package and build',()=>{
  const app=JSON.parse(readFileSync(new URL('../app.json',import.meta.url),'utf8'))
  assert.equal(VERSION,app.expo.version)
- assert.equal(app.expo.android.versionCode,4)
+ const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
+ assert.equal(VERSION,pkg.version)
+ assert.ok(Number.isInteger(app.expo.android.versionCode)&&app.expo.android.versionCode>=4)
  assert.equal(newerVersion('2.10.0','2.2.0'),true)
  assert.equal(newerVersion('2.1.9','2.2.0'),false)
  assert.equal(newerVersion('2.2.0','2.2.0'),false)

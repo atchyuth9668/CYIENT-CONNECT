@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server'
 import {z} from 'zod'
+import type {School,StaffProfile} from '@/types/database'
 import {getAuthenticatedStaff,withMobileAuth,StaffAccessError} from '@/lib/server-supabase'
 import {getDirectory,saveSchool,deleteSchool,restoreDeleted,permanentlyDeleteSchool,saveStaff,deleteStaff,permanentlyDeleteStaff,createTrainerLogin,resetStaffLogin} from '@/actions/management'
 import {getSchoolOverview,replaceTrainer} from '@/actions/trainer-history'
@@ -44,8 +45,8 @@ export async function GET(req:NextRequest){return admin(req,async()=>{
  switch(p('action')){
   case 'directory':{
    const data=await getDirectory()
-   const school=(s:any)=>({id:s.id,name:s.name,code:s.code,city:s.city,address:s.address,maps_url:s.maps_url,geofence_radius_meters:s.geofence_radius_meters,max_gps_accuracy_meters:s.max_gps_accuracy_meters,is_active:s.is_active,deleted_at:s.deleted_at})
-   const person=(s:any)=>({id:s.id,full_name:s.full_name,email:s.email,phone:s.phone,school_id:s.school_id,role:s.role,is_active:s.is_active,deleted_at:s.deleted_at,has_login:!!s.user_id})
+   const school=(s:School)=>({id:s.id,name:s.name,code:s.code,city:s.city,address:s.address,maps_url:s.maps_url,geofence_radius_meters:s.geofence_radius_meters,max_gps_accuracy_meters:s.max_gps_accuracy_meters,is_active:s.is_active,deleted_at:s.deleted_at})
+   const person=(s:StaffProfile)=>({id:s.id,full_name:s.full_name,email:s.email,phone:s.phone,school_id:s.school_id,role:s.role,is_active:s.is_active,deleted_at:s.deleted_at,has_login:!!s.user_id})
    return {schools:data.schools.map(school),archivedSchools:data.deletedSchools.map(school),staff:data.staff.filter(s=>['trainer','service_provider'].includes(s.role)).map(person),archivedStaff:data.deletedStaff.filter(s=>s.role==='trainer').map(person)}
   }
   case 'school_overview':return getSchoolOverview(id.parse(p('schoolId')))

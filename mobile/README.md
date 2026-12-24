@@ -66,7 +66,10 @@ The native pilot uses a shared light/dark/system color and typography system, ro
 - Cyient Foundation mark sourced from the official foundation website; AI Labs for Schools is a text label pending an approved standalone logo.
 - Run `node --experimental-strip-types --test tests/roster.test.mjs` for validation tests. Perform physical-device login, roster, reset-email and GPS tests before distribution.
 
-### Android 2.2 — one-time release setup
+### Android 2.2 — native administrator and one-time release setup
+
+The admin app now has native school creation with the assigned trainer login, school editing and archive/restore, trainer replacement and history, provider creation, and filtered student and trainer-attendance directories. It uses the authenticated live mobile admin endpoint; the website remains the interface for bulk imports and deeper reports. The supplied CyAILS mark is displayed alongside the Foundation mark. Use only genuine live records during device acceptance.
+
 The app checks official public GitHub releases on launch and in More > App updates. Existing pre-2.2 apps do not have this checker. A new download/install is needed to move to this version. The first permanently signed release may require one final uninstall of a prior cloud pilot; sync drafts first.
 
 On the repository owner's Windows PC (GitHub CLI installed with an authenticated repository-owner account):

@@ -39,6 +39,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"
       - run: npm ci
       - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/*.test.mjs
       - name: Build self-contained APK
         env:
           CYIENT_ANDROID_KEYSTORE_B64: ${{ secrets.CYIENT_ANDROID_KEYSTORE_B64 }}
