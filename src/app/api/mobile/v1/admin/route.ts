@@ -39,7 +39,6 @@ async function admin(req:NextRequest,work:()=>Promise<unknown>){
  try{return await withMobileAuth(token,async()=>{const {profile}=await getAuthenticatedStaff();if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403);return reply(await work())})}
  catch(e){if(e instanceof StaffAccessError)return reply({error:e.message},e.status);if(e instanceof z.ZodError)return reply({error:'Check the required fields and try again.'},400);return reply({error:'Request could not be completed. Refresh the directory before retrying.'},500)}
 }
-export const dynamic='force-dynamic'
 export async function GET(req:NextRequest){return admin(req,async()=>{
  const p=(name:string)=>req.nextUrl.searchParams.get(name)||''
  switch(p('action')){
