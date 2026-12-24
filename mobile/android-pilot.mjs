@@ -31,7 +31,7 @@ const run=(command,args,options={})=>{
 }
 console.log('CYIENT Connect Android personal pilot — LIVE backend. No Expo account required.')
 if(mode==='check'){
- for(const [label,dir] of [['SDK platform 37',join(sdk,'platforms','android-37')],['Build Tools 37.0.0',join(sdk,'build-tools','37.0.0')],['NDK 27.1.12297006',join(sdk,'ndk','27.1.12297006')],['CMake 3.30.5',join(sdk,'cmake','3.30.5')]])console.log(label+': '+(existsSync(dir)?'installed':'not found'))
+ for(const [label,dir] of [['SDK platform 37.0',join(sdk,'platforms','android-37.0')],['Build Tools 37.0.0',join(sdk,'build-tools','37.0.0')],['NDK 27.1.12297006',join(sdk,'ndk','27.1.12297006')],['CMake 3.30.5',join(sdk,'cmake','3.30.5')]])console.log(label+': '+(existsSync(dir)?'installed':'not found'))
  console.log('Android SDK: '+(sdk||'not configured'))
  run(exe('java'),['-version'])
  process.exit(0)

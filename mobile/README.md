@@ -36,7 +36,7 @@ npm ci
 npm run android:check
 npm run android:prepare
 ```
-Prerequisites: Node.js 24, Android Studio, Java 17 or 21, Android SDK Platform 37, Build Tools 37.0.0, NDK (side by side) 27.1.12297006, CMake 3.30.5, SDK Platform-Tools. Install through Android Studio > Settings > Languages & Frameworks > Android SDK; select Show Package Details under SDK Tools when choosing the NDK and CMake versions. Accept SDK licenses. Set ANDROID_HOME to your SDK directory if the default path is different. The script can locate Android Studio's standard Windows bundled JDK.
+Prerequisites: Node.js 24, Android Studio, Java 17 or 21, Android SDK Platform 37.0, Build Tools 37.0.0, NDK (side by side) 27.1.12297006, CMake 3.30.5, SDK Platform-Tools. Install through Android Studio > Settings > Languages & Frameworks > Android SDK; select Show Package Details under SDK Tools when choosing the NDK and CMake versions. Accept SDK licenses. Set ANDROID_HOME to your SDK directory if the default path is different. The script can locate Android Studio's standard Windows bundled JDK.
 
 Open the generated `mobile/android` folder in Android Studio and wait for Gradle sync. For interactive development start `npm start` from mobile and install/run the debug variant on a USB-debugging enabled device or emulator; if using USB, `adb reverse tcp:8081 tcp:8081` can connect to Metro. For a standalone APK (no Metro), from mobile:
 ```powershell
