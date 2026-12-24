@@ -54,3 +54,7 @@ This command creates `mobile/.env.local` and regenerates the Android native fold
 - Admin: overview, aggregate reports, requests and approvals; full directory management remains on the website (open via Home).
 - Confirm QR scanning, offline error messaging, keyboard layout, Android back gesture, and app foreground/background behavior.
 - Play Store release still requires a production application ID, a private release signing key, Google Play Console and real-device verification. This is not a store release.
+
+## Android 2.0 design refresh
+
+The native pilot uses a shared light/dark/system color and typography system, role-tailored bottom navigation, live dashboard metrics, compact school reporting, searchable selections, native date/time pickers, and focused attendance, session and issue workflows. No API or database schema changes are required. The isolated `preview/index.tsx` is a development-only web rendering harness with synthetic sample records and disabled writes; the APK entry remains `expo/AppEntry`.

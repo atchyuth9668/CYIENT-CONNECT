@@ -4,7 +4,7 @@ module.exports = ({config}) => {
   return {
     ...config,
     name: pilot ? 'CYIENT Connect Pilot' : config.name,
-    userInterfaceStyle: 'light',
+    userInterfaceStyle: 'automatic',
     android: {
       ...config.android,
       ...(pilot ? {package: 'com.cyientconnect.mobile.pilot'} : {}),
