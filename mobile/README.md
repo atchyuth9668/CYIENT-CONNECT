@@ -24,3 +24,33 @@ Create an Expo/EAS project, set EXPO_PUBLIC_EAS_PROJECT_ID in the mobile build a
 Real Android/iOS device testing, location/permission and interrupted-network scenarios, account recovery, secure-storage behavior, accessibility and device-size testing, store signing and privacy disclosures. The complete administrative editing directory, bulk roster workflow and reporting remain web-first. Native push delivery infrastructure and background synchronisation are not activated. The web app remains the management interface until native feature parity is verified.
 
 See [pilot and release runbook](../docs/pilot-release.md) for release preflight, separate staging, EAS configuration, signing, device matrix and release gates. QR scanning, curriculum tracking and read-only delegated school performance screens are integrated in native source.
+
+## Android Studio: personal pilot (no Expo account)
+
+The personal-pilot application ID is `com.cyientconnect.mobile.pilot`. It connects to the existing **live** CYIENT Connect Supabase and API using the public publishable key — no new database, password, or privileged key. Make only intentional changes on live records. No background location, audio capture or broad storage access is requested. In-app notifications are available; native push is not configured.
+
+Windows (PowerShell, from your cloned repository):
+```powershell
+cd mobile
+npm ci
+npm run android:check
+npm run android:prepare
+```
+Prerequisites: Node.js 24, Android Studio, Java 17 or 21, Android SDK Platform 37, Build Tools 37.0.0, NDK (side by side) 27.1.12297006, CMake 3.30.5, SDK Platform-Tools. Install through Android Studio > Settings > Languages & Frameworks > Android SDK; select Show Package Details under SDK Tools when choosing the NDK and CMake versions. Accept SDK licenses. Set ANDROID_HOME to your SDK directory if the default path is different. The script can locate Android Studio's standard Windows bundled JDK.
+
+Open the generated `mobile/android` folder in Android Studio and wait for Gradle sync. For interactive development start `npm start` from mobile and install/run the debug variant on a USB-debugging enabled device or emulator; if using USB, `adb reverse tcp:8081 tcp:8081` can connect to Metro. For a standalone APK (no Metro), from mobile:
+```powershell
+npm run android:apk
+```
+The result is `mobile/dist/CYIENT-Connect-Pilot.apk`. Copy it to your own phone and install, or use `adb install -r dist/CYIENT-Connect-Pilot.apk`. A unique local **test** signing key is generated at `%USERPROFILE%\.cyient-connect\android-pilot.jks` and retained for local updates; keep it private and do not use it as a Play Store signing key. The GitHub Actions build uses a separate ephemeral pilot key on each run, so uninstall a previous CI-signed pilot before installing a differently signed build (this removes local drafts). Do not uninstall with unsaved drafts.
+
+This command creates `mobile/.env.local` and regenerates the Android native folder from source. It will not overwrite an unrelated .env.local. It includes only the public client credentials. Do not store production secrets there. The `android` folder is generated, not tracked; avoid putting permanent manual changes there. To return to a staging/EAS build, remove or rename only the generated .env.local and regenerate the native folder with your intended configuration. The existing EAS preview safeguard still requires a distinct staging backend.
+
+### Personal-device acceptance checklist
+- Install and launch without Metro, then sign in using your existing account. Check profile and visible roles; sign out and reopen.
+- Trainer: use real school GPS; deny/re-grant location permission; verify checks and history. Do not create artificial attendance on live records.
+- Session: start and finish a genuine class, test draft recovery with non-sensitive data only, record duration and marks.
+- Issues: view reports; only create actual issues and resolve with actual proof. Verify photo/PDF attachments.
+- Admin: overview, aggregate reports, requests and approvals; full directory management remains on the website (open via Home).
+- Confirm QR scanning, offline error messaging, keyboard layout, Android back gesture, and app foreground/background behavior.
+- Play Store release still requires a production application ID, a private release signing key, Google Play Console and real-device verification. This is not a store release.

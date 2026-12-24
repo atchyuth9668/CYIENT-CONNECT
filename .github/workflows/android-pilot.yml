@@ -1,0 +1,53 @@
+name: Android personal pilot
+on:
+  push:
+    branches: [android-pilot]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK dependencies
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+          set -o pipefail
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Build self-contained APK
+        run: npm run android:apk
+      - name: Verify APK signature and metadata
+        shell: bash
+        run: |
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs dist/CYIENT-Connect-Pilot.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/CYIENT-Connect-Pilot.apk | tee dist/apk-info.txt
+          grep -F "package: name='com.cyientconnect.mobile.pilot'" dist/apk-info.txt
+          unzip -l dist/CYIENT-Connect-Pilot.apk | grep -F 'assets/index.android.bundle'
+          sha256sum dist/CYIENT-Connect-Pilot.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYIENT-Connect-Android-Pilot
+          path: |
+            mobile/dist/CYIENT-Connect-Pilot.apk
+            mobile/dist/apk-info.txt
+            mobile/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
