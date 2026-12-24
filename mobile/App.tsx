@@ -1,11 +1,14 @@
 import 'react-native-url-polyfill/auto'
-import React,{useEffect,useMemo,useState} from 'react'
+import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {ActivityIndicator,Alert,AppState,BackHandler,ScrollView,RefreshControl,View,Linking,KeyboardAvoidingView,Platform} from 'react-native'
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context'
 import {StatusBar} from 'expo-status-bar'
 import * as SecureStore from 'expo-secure-store'
 import * as Location from 'expo-location'
 import * as Crypto from 'expo-crypto'
+import {AdminDirectoryScreen,AdminRecords} from './Admin'
+import {UpdateScreen} from './Updates'
+import {checkUpdate,type UpdateRelease} from './updates'
 import {ProfileScreen,RecoveryScreen} from './Account'
 import {RosterScreen} from './Roster'
 import {accountDetails,createRosterSource} from './roster'
@@ -21,25 +24,30 @@ const ready=!!(url&&key&&apiUrl)
 const personalPilot=process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT==='1'
 const managementUrl=ready?new URL('/login',apiUrl).toString():''
 const db=createClient(url||'https://invalid.supabase.co',key||'missing',{auth:{storage:{getItem:SecureStore.getItemAsync,setItem:SecureStore.setItemAsync,removeItem:SecureStore.deleteItemAsync},persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}})
-async function request<T>(action:string,params:Record<string,string>={},body?:unknown):Promise<T>{
+async function request<T>(action:string,params:Record<string,string>={},body?:unknown,admin=false):Promise<T>{
  const {data:{session}}=await db.auth.getSession()
  if(!session)throw new Error('Sign in first.')
  const query=new URLSearchParams({action,...params})
  const controller=new AbortController()
  const timeout=setTimeout(()=>controller.abort(),25000)
  try{
-  const r=await fetch(apiUrl+'?'+query.toString(),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:controller.signal})
+  const r=await fetch(apiUrl+(admin?'/admin':'')+'?'+query.toString(),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:controller.signal})
   if(!r.headers.get('content-type')?.includes('application/json'))throw new Error('Server response unavailable. Try again later.')
   const data=await r.json()
   if(!r.ok)throw new Error(data.error||'Request failed.')
   return data as T
  }catch(e){if(controller.signal.aborted||e instanceof TypeError)throw new Error(body?'Connection interrupted. Check the record before retrying.':'Unable to connect. Check your internet connection.');throw e}finally{clearTimeout(timeout)}
 }
+const adminRequest=<T,>(action:string,params?:Record<string,string>,body?:unknown)=>request<T>(action,params,body,true)
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wrong.'
 export default function App(){return <SafeAreaProvider><DesignProvider><Workspace/></DesignProvider></SafeAreaProvider>}
 function Workspace(){
  const {c}=useDesign()
+ const contentScroll=useRef<React.ComponentRef<typeof ScrollView>>(null)
  const [session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[notice,setNotice]=useState(''),[noticeTone,setNoticeTone]=useState<'success'|'danger'|'warning'>('warning'),[busy,setBusy]=useState(false),[authMode,setAuthMode]=useState<'mfa'|'password'|null>(null),[factorId,setFactorId]=useState(''),[code,setCode]=useState(''),[newPassword,setNewPassword]=useState('')
+ const [availableUpdate,setAvailableUpdate]=useState<UpdateRelease|null>(null),[checkingUpdate,setCheckingUpdate]=useState(false),[updateError,setUpdateError]=useState(''),[updateChecked,setUpdateChecked]=useState(false),[dismissedUpdate,setDismissedUpdate]=useState('')
+ async function checkForUpdate(){setCheckingUpdate(true);setUpdateError('');try{setAvailableUpdate(await checkUpdate());setUpdateChecked(true)}catch(e){setUpdateError('Unable to check for updates. Check your connection and try again.')}finally{setCheckingUpdate(false)}}
+ useEffect(()=>{if(Platform.OS==='android')void checkForUpdate()},[])
  const [recovery,setRecovery]=useState(false),[confirmNewPassword,setConfirmNewPassword]=useState('')
  const rosterSource=useMemo(()=>profile?.role==='trainer'&&profile.schoolId?createRosterSource(db,profile.schoolId):null,[profile?.id,profile?.schoolId,profile?.role])
  const [authRevision,setAuthRevision]=useState(0),[route,setRoute]=useState<Route>('Home'),[routeRefresh,setRouteRefresh]=useState(0),[attendance,setAttendance]=useState<Attendance|null>(null),[overview,setOverview]=useState<Overview|null>(null),[classes,setClasses]=useState<ClassRow[]>([]),[draft,setDraft]=useState<Draft|null>(null)
@@ -80,17 +88,22 @@ function Workspace(){
  const oversight=profile?.role==='school_coordinator'||profile?.role==='regional_manager'
  const authContent=!ready?<Empty title="App configuration unavailable" detail="Contact your administrator."/>:loading?<Stack style={{alignItems:'center',justifyContent:'center',flexGrow:1}} gap={20}><Brand size={76}/><ActivityIndicator color={c.primary}/></Stack>:!session?recovery?<RecoveryScreen open={()=>website('/forgot-password')} back={()=>setRecovery(false)}/>:<SignInView email={email} password={password} setEmail={setEmail} setPassword={setPassword} submit={()=>void login()} forgot={()=>{setNotice('');setRecovery(true)}} busy={busy} notice={notice} noticeTone={noticeTone} dismiss={()=>setNotice('')}/>:authMode?<Stack gap={20} style={{flexGrow:1,justifyContent:'center'}}><Brand size={56}/><Icon name={authMode==='mfa'?'shield-lock-outline':'lock-reset'} size={32}/><Text variant="hero">{authMode==='mfa'?'Verify your identity':'Set your password'}</Text><Text color={c.muted}>{authMode==='mfa'?'Enter the six-digit code from your authenticator.':'Choose a new password with at least 10 characters.'}</Text>{authMode==='mfa'?<Field label="Authenticator code" value={code} onChange={v=>setCode(v.replace(/\D/g,'').slice(0,6))} keyboardType="number-pad" maxLength={6}/>:<><Field label="New password" value={newPassword} onChange={setNewPassword} secure autoComplete="new-password" maxLength={72}/><Field label="Confirm password" value={confirmNewPassword} onChange={setConfirmNewPassword} secure autoComplete="new-password" maxLength={72}/></>}{notice&&<Notice message={notice} tone={noticeTone}/>}<Button label={authMode==='mfa'?'Verify':'Change password'} loading={busy} disabled={authMode==='mfa'?code.length!==6:(newPassword.length<10||newPassword!==confirmNewPassword)} onPress={()=>void(authMode==='mfa'?verify():firstPassword())}/><Button label="Back to sign in" secondary onPress={signOut}/></Stack>:<Stack style={{flexGrow:1,justifyContent:'center'}} gap={20}>{notice?<><Empty icon="cloud-off-outline" title="Unable to open workspace" detail={notice}/><Button label="Retry" onPress={()=>{setNotice('');setAuthRevision(n=>n+1)}}/><Button label="Sign out" secondary onPress={signOut}/></>:<Stack style={{alignItems:'center'}} gap={18}><Brand size={64}/><ActivityIndicator color={c.primary}/><Text color={c.muted}>Opening workspace…</Text></Stack>}</Stack>
  return <SafeAreaView edges={['top','left','right','bottom']} style={{flex:1,backgroundColor:profile?c.surface:c.bg}}><StatusBar style={c.dark?'light':'dark'}/><KeyboardAvoidingView style={{flex:1,backgroundColor:c.bg}} behavior={Platform.OS==='ios'?'padding':undefined}>
- {!profile?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,paddingHorizontal:24,maxWidth:500,width:'100%',alignSelf:'center'}}>{authContent}</ScrollView>:<><Header profile={profile} route={route} onBack={back} navigate={navigate}/><ScrollView key={route} keyboardShouldPersistTaps="handled" refreshControl={['Home','Attendance','Sessions'].includes(route)&&!draft?<RefreshControl refreshing={busy} tintColor={c.primary} colors={[c.primary]} onRefresh={()=>void fetchRoute(route,true)}/>:undefined} contentContainerStyle={{padding:17,paddingTop:19,paddingBottom:28,gap:14,width:'100%',maxWidth:720,alignSelf:'center'}}>
+ {!profile?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,paddingHorizontal:24,maxWidth:500,width:'100%',alignSelf:'center'}}>{authContent}</ScrollView>:<><Header profile={profile} route={route} onBack={back} navigate={navigate}/><ScrollView ref={contentScroll} key={route} keyboardShouldPersistTaps="handled" refreshControl={['Home','Attendance','Sessions'].includes(route)&&!draft?<RefreshControl refreshing={busy} tintColor={c.primary} colors={[c.primary]} onRefresh={()=>void fetchRoute(route,true)}/>:undefined} contentContainerStyle={{padding:17,paddingTop:19,paddingBottom:28,gap:14,width:'100%',maxWidth:720,alignSelf:'center'}}>
  {notice&&<Notice message={notice} tone={noticeTone} dismiss={()=>setNotice('')}/>}
+ {route==='Home'&&availableUpdate&&dismissedUpdate!==availableUpdate.version&&<Card><Row><Icon name="update"/><Text weight="600" style={{flex:1}}>Update {availableUpdate.version} available</Text></Row><Button label="View update" icon="download" secondary onPress={()=>navigate('Updates')}/><Button label="Later" variant="text" compact onPress={()=>setDismissedUpdate(availableUpdate.version)}/></Card>}
  {route==='Home'&&<Dashboard profile={profile} overview={overview} attendance={attendance} busy={busy} punch={()=>void punch()} navigate={navigate} oversight={oversight?<MobileSummary key={routeRefresh} request={request} compact/>:undefined}/>}
  {route==='Attendance'&&<AttendanceScreen attendance={attendance} busy={busy} punch={()=>void punch()} navigate={navigate}/>}
  {route==='Sessions'&&<SessionScreen classes={classes} draft={draft} busy={busy} onStart={id=>void startSession(id)} onManage={()=>navigate('Roster')} setDraft={setDraft} onSave={()=>void save()} onLocal={()=>void run(async()=>{if(profile&&draft){await saveDraft(profile.id,draft);notify('Draft saved on this device. Not yet submitted.','warning')}})} onCancel={()=>Alert.alert('Cancel session?','Unsaved marks will be lost.',[{text:'Keep editing'},{text:'Cancel session',style:'destructive',onPress:()=>void cancel()}])}/>}
  {route==='Issues'&&<MobileIssues profile={profile} db={db} request={request}/>}
  {route==='More'&&<MoreHub profile={profile} navigate={navigate} openWebsite={()=>website()} signOut={signOut}/>}
  {route==='Settings'&&<Settings/>}
+ {route==='Updates'&&<UpdateScreen available={availableUpdate} check={()=>void checkForUpdate()} checking={checkingUpdate} error={updateError} checked={updateChecked}/>}
+ {profile.role==='admin'&&['Schools','Trainers','Providers'].includes(route)&&<AdminDirectoryScreen key={route} screen={route as 'Schools'|'Trainers'|'Providers'} request={adminRequest} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
+ {profile.role==='admin'&&['AdminAttendance','AdminStudents'].includes(route)&&<AdminRecords key={route} kind={route==='AdminAttendance'?'attendance':'students'} request={adminRequest}/>}
+
  {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={()=>accountDetails(db,profile.id,session!.user.id)} navigate={navigate} signOut={signOut}/>}
  {route==='Roster'&&(rosterSource?<RosterScreen source={rosterSource}/>:<Empty title="No school assigned" icon="school-outline" detail="Contact your administrator."/>)}
- {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster'].includes(route)&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
+ {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster','Updates','Trainers','Providers','AdminAttendance','AdminStudents'].includes(route)&&!(route==='Schools'&&profile.role==='admin')&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
 
  </ScrollView><BottomNav role={profile.role} route={route} navigate={navigate}/></>}
  </KeyboardAvoidingView></SafeAreaView>

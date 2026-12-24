@@ -13,6 +13,9 @@ jobs:
   assemble:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      permanent: ${{ steps.release_mode.outputs.permanent }}
+      version: ${{ steps.release_mode.outputs.version }}
     defaults:
       run:
         working-directory: mobile
@@ -37,7 +40,16 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - name: Build self-contained APK
+        env:
+          CYIENT_ANDROID_KEYSTORE_B64: ${{ secrets.CYIENT_ANDROID_KEYSTORE_B64 }}
+          CYIENT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.CYIENT_ANDROID_KEYSTORE_PASSWORD }}
         run: npm run android:apk
+      - name: Decide if this is a permanent release
+        id: release_mode
+        shell: bash
+        run: |
+          if grep -qx permanent dist/signing-mode.txt; then echo 'permanent=true' >> "$GITHUB_OUTPUT"; else echo 'permanent=false' >> "$GITHUB_OUTPUT"; fi
+          node -p '"version="+require("./app.json").expo.version' >> "$GITHUB_OUTPUT"
       - name: Verify APK signature and metadata
         shell: bash
         run: |
@@ -53,6 +65,7 @@ jobs:
             mobile/dist/CYIENT-Connect-Pilot.apk
             mobile/dist/apk-info.txt
             mobile/dist/SHA256SUMS.txt
+            mobile/dist/signing-mode.txt
           if-no-files-found: error
           retention-days: 14
   native-smoke:
@@ -60,3 +73,32 @@ jobs:
     uses: ./.github/workflows/android-native-smoke.yml
     with:
       run_id: ${{ github.run_id }}
+  publish-release:
+    if: needs.assemble.outputs.permanent == 'true'
+    needs: [assemble, native-smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CYIENT-Connect-Android-Pilot
+          path: release
+      - name: Publish verified Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.assemble.outputs.version }}
+        shell: bash
+        run: |
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(cat release/signing-mode.txt)" = permanent
+          tag="android-v$RELEASE_VERSION"
+          # Never replace an already published release with different bytes.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Increment version and versionCode for a new release."
+            exit 0
+          fi
+          mv release/CYIENT-Connect-Pilot.apk release/CYIENT-Connect.apk
+          sha256sum release/CYIENT-Connect.apk > release/SHA256SUMS.txt
+          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CYIENT Connect $RELEASE_VERSION" --notes "Verified Android release. Install through Android's package installer. Existing data stays on Supabase." --latest

@@ -65,3 +65,13 @@ The native pilot uses a shared light/dark/system color and typography system, ro
 - Trainers manage active classes and student records for their assigned school using authenticated Supabase RLS. No production schema changes. Existing records and session history remain intact.
 - Cyient Foundation mark sourced from the official foundation website; AI Labs for Schools is a text label pending an approved standalone logo.
 - Run `node --experimental-strip-types --test tests/roster.test.mjs` for validation tests. Perform physical-device login, roster, reset-email and GPS tests before distribution.
+
+### Android 2.2 — one-time release setup
+The app checks official public GitHub releases on launch and in More > App updates. Existing pre-2.2 apps do not have this checker. A new download/install is needed to move to this version. The first permanently signed release may require one final uninstall of a prior cloud pilot; sync drafts first.
+
+On the repository owner's Windows PC (GitHub CLI installed with an authenticated repository-owner account):
+1. Check out the `android-pilot` branch and run `npm ci` inside `mobile`.
+2. Run `gh auth login` if necessary, then `npm run android:signing:setup`. This creates a permanent signing key in the owner's home directory and adds its two encrypted GitHub Actions secrets. Keep a private offline backup of both signing files. Do not commit them.
+3. Open GitHub Actions > Android personal pilot > Run workflow, select `android-pilot`. The workflow publishes the public release only after signature and native smoke verification and only when the permanent key is available.
+4. For each later release, increment both `expo.version` and `expo.android.versionCode`, use the same signing key, and run the workflow. Installed permanently signed apps offer the new download; Android requires user approval to install it. The updater never downloads from unknown repositories and never forces an update while working.
+5. Without configured secrets, the workflow creates a personal test APK artifact only. It will not publish a misleading update.

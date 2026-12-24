@@ -1,6 +1,6 @@
 {
   "name": "cyient-connect-mobile",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "main": "expo/AppEntry",
   "scripts": {
@@ -11,7 +11,8 @@
     "release:check": "node release-check.mjs",
     "android:check": "node android-pilot.mjs check",
     "android:prepare": "node android-pilot.mjs prepare",
-    "android:apk": "node android-pilot.mjs apk"
+    "android:apk": "node android-pilot.mjs apk",
+    "android:signing:setup": "node setup-release-signing.mjs"
   },
   "dependencies": {
     "@expo/vector-icons": "15.0.2",

@@ -44,9 +44,25 @@ run(process.execPath,[join(root,'node_modules','expo','bin','cli'),'prebuild','-
 // test key is retained locally, outside Git, to support updates on your own device.
 const keyDir=join(homedir(),'.cyient-connect')
 mkdirSync(keyDir,{recursive:true,mode:0o700})
-const store=join(keyDir,'android-pilot.jks')
-if(!existsSync(store))run(exe('keytool'),['-genkeypair','-storetype','JKS','-keystore',store,'-storepass','android','-alias','androiddebugkey','-keypass','android','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=CYIENT Connect Personal Pilot','-noprompt'])
+let store=join(keyDir,'android-pilot.jks'),stable=false
+const secretKey=env.CYIENT_ANDROID_KEYSTORE_B64,secretPassword=env.CYIENT_ANDROID_KEYSTORE_PASSWORD
+if(Boolean(secretKey)!==Boolean(secretPassword))throw new Error('Both permanent signing secrets are required.')
+const permanent=join(keyDir,'release','cyient-release.jks'),passwordFile=join(keyDir,'release','password.txt')
+if(secretKey&&secretPassword){
+ store=join(keyDir,'ci-release.jks');writeFileSync(store,Buffer.from(secretKey,'base64'),{mode:0o600});env.CYIENT_ANDROID_SIGNING_PASSWORD=secretPassword;stable=true
+}else if(existsSync(permanent)&&existsSync(passwordFile)){
+ store=permanent;env.CYIENT_ANDROID_SIGNING_PASSWORD=readFileSync(passwordFile,'utf8').trim();stable=true
+}else{
+ if(!existsSync(store))run(exe('keytool'),['-genkeypair','-storetype','JKS','-keystore',store,'-storepass','android','-alias','androiddebugkey','-keypass','android','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=CYIENT Connect Personal Pilot','-noprompt'])
+}
 copyFileSync(store,join(root,'android','app','debug.keystore'))
+if(stable){
+ const gradle=join(root,'android','app','build.gradle')
+ const source=readFileSync(gradle,'utf8')
+ if(!source.includes("storePassword 'android'")||!source.includes("keyPassword 'android'"))throw new Error('Signing configuration changed; review before issuing an APK.')
+ writeFileSync(gradle,source.replace("storePassword 'android'","storePassword System.getenv('CYIENT_ANDROID_SIGNING_PASSWORD')").replace("keyPassword 'android'","keyPassword System.getenv('CYIENT_ANDROID_SIGNING_PASSWORD')"))
+}
+console.log(stable?'Permanent release signing enabled.':'Personal pilot signing only (public release disabled).')
 console.log('Android Studio project: '+join(root,'android'))
 if(mode==='prepare')process.exit(0)
 if(!sdk||!existsSync(sdk))throw new Error('Android SDK not found. Configure Android Studio or ANDROID_HOME.')
@@ -58,4 +74,5 @@ if(!existsSync(apk))throw new Error('Gradle did not produce an APK.')
 const out=join(root,'dist')
 mkdirSync(out,{recursive:true})
 copyFileSync(apk,join(out,'CYIENT-Connect-Pilot.apk'))
+writeFileSync(join(out,'signing-mode.txt'),stable?'permanent\n':'pilot\n')
 console.log('Installable private pilot APK: '+join(out,'CYIENT-Connect-Pilot.apk'))
