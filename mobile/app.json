@@ -2,7 +2,7 @@
   "expo": {
     "name": "CYIENT Connect",
     "slug": "cyient-connect",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./icon.png",
@@ -16,7 +16,7 @@
         "foregroundImage": "./icon.png",
         "backgroundColor": "#172c45"
       },
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       [

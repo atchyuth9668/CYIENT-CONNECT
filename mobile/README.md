@@ -58,3 +58,10 @@ This command creates `mobile/.env.local` and regenerates the Android native fold
 ## Android 2.0 design refresh
 
 The native pilot uses a shared light/dark/system color and typography system, role-tailored bottom navigation, live dashboard metrics, compact school reporting, searchable selections, native date/time pickers, and focused attendance, session and issue workflows. No API or database schema changes are required. The isolated `preview/index.tsx` is a development-only web rendering harness with synthetic sample records and disabled writes; the APK entry remains `expo/AppEntry`.
+
+### Pilot 2.1
+- Profile displays staff directory details and assigned school; logout and password changes are distinct actions.
+- Password recovery opens the existing secure website reset flow (browser session handles email callback).
+- Trainers manage active classes and student records for their assigned school using authenticated Supabase RLS. No production schema changes. Existing records and session history remain intact.
+- Cyient Foundation mark sourced from the official foundation website; AI Labs for Schools is a text label pending an approved standalone logo.
+- Run `node --experimental-strip-types --test tests/roster.test.mjs` for validation tests. Perform physical-device login, roster, reset-email and GPS tests before distribution.
