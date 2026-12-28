@@ -521,6 +521,42 @@ try {
  await user(coord)
  await assert.rejects(()=>q("select * from scoped_school_summary((now() at time zone 'Asia/Kolkata')::date-30,(now() at time zone 'Asia/Kolkata')::date)"),/Oversight access/)
  await exec('reset role')
+ // Detailed profiles: real aggregates, scoped private details, and photo policies.
+ await exec(fs.readFileSync(new URL('supabase/migrations/20261228160329_entity_profiles_v240.sql',base),'utf8'))
+ await q("insert into robotics_session_attendance(session_id,student_id,student_name,status) values($1,$2,'Student one','present'),($1,$3,'Student two','absent')",[sessionKey,students[0],students[1]])
+ const secondSession=(await q("insert into robotics_sessions(id,school_id,class_id,trainer_id,class_name,trainer_name,session_date,duration_minutes,topic,present_count,late_count,absent_count) values(gen_random_uuid(),$1,$2,$3,'Grade 7 - A','Lab trainer',(now() at time zone 'Asia/Kolkata')::date,30,'Sensors',0,1,1) returning id",[school3,c2,t3]))[0].id
+ await q("insert into robotics_session_attendance(session_id,student_id,student_name,status) values($1,$2,'Student one','late'),($1,$3,'Student two','absent')",[secondSession,students[0],students[1]])
+ await user(u3)
+ await q("select save_my_personal_details('Lab trainer','9000000000','2000-01-01','Synthetic address')")
+ await user(ids.adminUser)
+ await q("select set_trainer_joining_date($1,'2026-01-01')",[t3])
+ const tp=(await q("select entity_profile('trainer',$1,0) p",[t3]))[0].p
+ assert.equal(tp.entity.joining_date,'2026-01-01');assert.equal(tp.entity.date_of_birth,'2000-01-01');assert.equal(tp.entity.address,'Synthetic address');assert.equal(tp.metrics.distinct_students,1);assert.equal(tp.metrics.sessions,2)
+ const sp=(await q("select entity_profile('school',$1,0) p",[school3]))[0].p
+ assert.equal(sp.metrics.sessions,2);assert.equal(sp.metrics.distinct_students,1);assert.equal(sp.metrics.active_students,2)
+ await user(u3)
+ const st=(await q("select entity_profile('student',$1,0) p",[students[0]]))[0].p
+ assert.equal(st.metrics.present,1);assert.equal(st.metrics.late,1);assert.equal(st.metrics.minutes,75);assert.ok(st.sessions.some(s=>s.topic==='Programming'));assert.equal((await q("select entity_profile('student',$1,1) p",[students[0]]))[0].p.sessions.length,0)
+ assert.equal((await q("select entity_profile('student',$1,0) p",[students[1]]))[0].p.metrics.minutes,0)
+ await assert.rejects(()=>q("select entity_profile('trainer',$1,0)",[t3]),/Access denied/)
+ await assert.rejects(()=>q("select set_trainer_joining_date($1,'2026-01-01')",[t3]),/Administrator access/)
+ const avatar=t3+'/avatar'
+ await q("insert into storage.objects(bucket_id,name) values('staff-profile-photos',$1)",[avatar])
+ await q("update storage.objects set metadata='{}' where bucket_id='staff-profile-photos' and name=$1",[avatar])
+ await user(ids.outsiderUser)
+ await assert.rejects(()=>q("select entity_profile('student',$1,0)",[students[0]]),/Profile not available|Access denied/)
+ assert.equal((await q("select name from storage.objects where bucket_id='staff-profile-photos'")).length,0)
+ await assert.rejects(()=>q("insert into storage.objects(bucket_id,name) values('staff-profile-photos',$1)",[avatar]),/row-level security/)
+ await user(ids.adminUser)
+ assert.equal((await q("select name from storage.objects where bucket_id='staff-profile-photos'")).length,1)
+ const changed=await q("update storage.objects set metadata='{}' where bucket_id='staff-profile-photos' and name=$1 returning name",[avatar])
+ assert.equal(changed.length,0)
+ await user(ids.serviceUser)
+ await assert.rejects(()=>q("select entity_profile('school',$1,0)",[school3]),/Access denied/)
+ await exec('reset role');await exec('set role anon')
+ await assert.rejects(()=>q("select entity_profile('school',$1,0)",[school3]),/permission denied/)
+ await exec('reset role')
+ console.log('PASS: trainer/school/student detail aggregates, private joining date, student scope, private photo ownership.')
  // Restore smoke uses a fresh local PGlite instance and synthetic records only.
  const backup=await db.dumpDataDir('gzip')
  const restored=new PGlite({loadDataDir:backup})

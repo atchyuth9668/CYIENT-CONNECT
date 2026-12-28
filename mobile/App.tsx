@@ -1,3 +1,4 @@
+import {createEntitySource,profilePhoto,chooseProfilePhoto,removeProfilePhoto} from './entityProfiles'
 import 'react-native-url-polyfill/auto'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
 import {ActivityIndicator,Alert,AppState,BackHandler,ScrollView,RefreshControl,View,Linking,KeyboardAvoidingView,Platform} from 'react-native'
@@ -51,6 +52,7 @@ function Workspace(){
  async function checkForUpdate(){setCheckingUpdate(true);setUpdateError('');try{setAvailableUpdate(await checkUpdate());setUpdateChecked(true)}catch(e){setUpdateError('Unable to check for updates. Check your connection and try again.')}finally{setCheckingUpdate(false)}}
  useEffect(()=>{if(Platform.OS==='android')void checkForUpdate()},[])
  const [recovery,setRecovery]=useState(false),[confirmNewPassword,setConfirmNewPassword]=useState('')
+ const entitySource=useMemo(()=>createEntitySource(db),[])
  const rosterSource=useMemo(()=>profile?.role==='trainer'&&profile.schoolId?createRosterSource(db,profile.schoolId):null,[profile?.id,profile?.schoolId,profile?.role])
  const [authRevision,setAuthRevision]=useState(0),[route,setRoute]=useState<Route>('Home'),[routeRefresh,setRouteRefresh]=useState(0),[attendance,setAttendance]=useState<Attendance|null>(null),[overview,setOverview]=useState<Overview|null>(null),[classes,setClasses]=useState<ClassRow[]>([]),[draft,setDraft]=useState<Draft|null>(null)
  const notify=(message:string,tone:'success'|'danger'|'warning'='success')=>{setNotice(message);setNoticeTone(tone)}
@@ -100,11 +102,11 @@ function Workspace(){
  {route==='More'&&<MoreHub profile={profile} navigate={navigate} openWebsite={()=>website()} signOut={signOut}/>}
  {route==='Settings'&&<Settings/>}
  {route==='Updates'&&<UpdateScreen available={availableUpdate} check={()=>void checkForUpdate()} checking={checkingUpdate} error={updateError} checked={updateChecked}/>}
- {profile.role==='admin'&&['Schools','Trainers','Providers'].includes(route)&&<AdminDirectoryScreen key={route} screen={route as 'Schools'|'Trainers'|'Providers'} request={adminRequest} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
- {profile.role==='admin'&&['AdminAttendance','AdminStudents'].includes(route)&&<AdminRecords key={route} kind={route==='AdminAttendance'?'attendance':'students'} request={adminRequest} download={downloadReport}/>}
+ {profile.role==='admin'&&['Schools','Trainers','Providers'].includes(route)&&<AdminDirectoryScreen key={route} screen={route as 'Schools'|'Trainers'|'Providers'} request={adminRequest} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
+ {profile.role==='admin'&&['AdminAttendance','AdminStudents'].includes(route)&&<AdminRecords key={route} kind={route==='AdminAttendance'?'attendance':'students'} request={adminRequest} download={downloadReport} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
 
- {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={()=>accountDetails(db,profile.id,session!.user.id)} save={async input=>{const name=await saveAccountDetails(db,input);setProfile(p=>p?{...p,name}:p)}} navigate={navigate} signOut={signOut}/>}
- {route==='Roster'&&(rosterSource?<RosterScreen source={rosterSource}/>:<Empty title="No school assigned" icon="school-outline" detail="Contact your administrator."/>)}
+ {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={async()=>{const [details,photo]=await Promise.all([accountDetails(db,profile.id,session!.user.id),profilePhoto(db,profile.id)]);return {...details,photo}}} choosePhoto={()=>chooseProfilePhoto(db,profile.id)} removePhoto={()=>removeProfilePhoto(db,profile.id)} save={async input=>{const name=await saveAccountDetails(db,input);setProfile(p=>p?{...p,name}:p)}} navigate={navigate} signOut={signOut}/>}
+ {route==='Roster'&&(rosterSource?<RosterScreen source={rosterSource} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>:<Empty title="No school assigned" icon="school-outline" detail="Contact your administrator."/>)}
  {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster','Updates','Trainers','Providers','AdminAttendance','AdminStudents'].includes(route)&&!(route==='Schools'&&profile.role==='admin')&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
 
  </ScrollView><BottomNav role={profile.role} route={route} navigate={navigate}/></>}

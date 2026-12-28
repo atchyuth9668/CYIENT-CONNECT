@@ -3,7 +3,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 export type School={id:string;name:string;code:string;is_active:boolean}
 export type RosterClass={id:string;name:string;grade:string|null;section:string|null;is_active:boolean}
 export type RosterStudent={id:string;full_name:string;roll_number:string|null;is_active:boolean}
-export type AccountDetails={full_name:string;email:string;phone:string|null;date_of_birth:string|null;address:string|null;school:School|null}
+export type AccountDetails={full_name:string;email:string;phone:string|null;date_of_birth:string|null;address:string|null;joining_date?:string|null;photo?:string|null;school:School|null}
 export type ClassInput={name:string;grade:string;section:string|null}
 export function classRecord(gradeInput:string,sectionInput:string):ClassInput{
  let grade=gradeInput.trim().replace(/\s+/g,' ').replace(/^(?:class|grade)\s+/i,'').trim()
@@ -45,7 +45,7 @@ export async function accountDetails(db:SupabaseClient,staffId:string,userId:str
  if(error)throw error
  const {data:personal,error:privateError}=await db.rpc('my_personal_details')
  if(privateError)throw new Error('Could not load personal details. Try again.')
- return {full_name:data.full_name,email:data.email,phone:data.phone,date_of_birth:personal?.date_of_birth??null,address:personal?.address??null,school:data.school_id?await schoolById(db,data.school_id):null}
+ return {full_name:data.full_name,email:data.email,phone:data.phone,date_of_birth:personal?.date_of_birth??null,address:personal?.address??null,joining_date:personal?.joining_date??null,school:data.school_id?await schoolById(db,data.school_id):null}
 }
 export function createRosterSource(db:SupabaseClient,schoolId:string):RosterSource{
  const classes=()=>pages<RosterClass>((a,b)=>db.from('classes').select(classFields).eq('school_id',schoolId).is('deleted_at',null).order('name').order('id').range(a,b))

@@ -24,3 +24,10 @@ test('offline/network failures do not report a false update',async()=>{
  assert.equal(await checkUpdate(VERSION,async()=>({status:404,ok:false})),null)
  await assert.rejects(()=>checkUpdate(VERSION,async()=>({status:503,ok:false})),/Unable/)
 })
+
+test('v2.3.0 users are offered the exact v2.4.0 APK',()=>{
+ const tag='android-v2.4.0',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
+ const release={tag_name:tag,draft:false,prerelease:false,assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]}
+ assert.equal(releaseFromGitHub(release,'2.3.0').version,'2.4.0')
+ assert.equal(releaseFromGitHub(release,'2.4.0'),null)
+})
