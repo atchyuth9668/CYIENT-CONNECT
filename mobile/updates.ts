@@ -1,5 +1,5 @@
 export const RELEASE_REPO='atchyuth9668/CYIENT-CONNECT'
-export const VERSION='2.4.0'
+export const VERSION='2.5.0'
 export type UpdateRelease={version:string;url:string;notes:string}
 function parts(v:string){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v);return m?m.slice(1).map(Number):null}
 export function newerVersion(candidate:string,current:string){const a=parts(candidate),b=parts(current);if(!a||!b)return false;for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];return false}
@@ -17,4 +17,17 @@ export function releaseFromGitHub(value:unknown,current=VERSION):UpdateRelease|n
 export async function checkUpdate(current=VERSION,fetcher:typeof fetch=fetch):Promise<UpdateRelease|null>{
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000)
  try{const response=await fetcher('https://api.github.com/repos/'+RELEASE_REPO+'/releases/latest',{headers:{Accept:'application/vnd.github+json'},signal:ctrl.signal});if(response.status===404)return null;if(!response.ok)throw new Error('Unable to check for updates. Try again later.');return releaseFromGitHub(await response.json(),current)}finally{clearTimeout(timer)}
+}
+
+// Only this repository's signed public Android releases are eligible.
+export function updateDownloadURLs(release:UpdateRelease,current=VERSION){
+ if(!newerVersion(release.version,current))throw new Error('This is not a newer app version.')
+ const base='https://github.com/'+RELEASE_REPO+'/releases/download/android-v'+release.version+'/'
+ if(release.url!==base+'CYIENT-Connect.apk')throw new Error('Invalid update download.')
+ return {apk:release.url,checksum:base+'SHA256SUMS.txt'}
+}
+export function parseReleaseChecksum(input:string){
+ const matches=input.trim().split(/\r?\n/).map(l=>l.trim().match(/^([a-fA-F0-9]{64})\s+\*?(?:release\/)?CYIENT-Connect\.apk$/)).filter(m=>m!==null)
+ if(matches.length!==1)throw new Error('The published APK checksum could not be verified.')
+ return matches[0]![1].toLowerCase()
 }

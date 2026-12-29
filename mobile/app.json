@@ -2,7 +2,7 @@
   "expo": {
     "name": "CYIENT Connect",
     "slug": "cyient-connect",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./icon.png",
@@ -16,7 +16,10 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#078e8e"
       },
-      "versionCode": 6
+      "versionCode": 7,
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "plugins": [
       [
@@ -30,9 +33,17 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow CYIENT Connect to scan lab asset QR labels.",
+          "cameraPermission": "Allow CYIENT Connect to scan lab QR labels and take profile photos.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow CYIENT Connect to choose your profile photo.",
+          "cameraPermission": "Allow CYIENT Connect to take your profile photo.",
+          "microphonePermission": false
         }
       ]
     ]

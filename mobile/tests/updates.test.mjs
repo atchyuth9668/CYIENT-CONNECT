@@ -31,3 +31,16 @@ test('v2.3.0 users are offered the exact v2.4.0 APK',()=>{
  assert.equal(releaseFromGitHub(release,'2.3.0').version,'2.4.0')
  assert.equal(releaseFromGitHub(release,'2.4.0'),null)
 })
+
+test('in-app installer only accepts newer official release URLs and a valid APK checksum',async()=>{
+ const {updateDownloadURLs,parseReleaseChecksum}=await import('../updates.ts')
+ const release={version:'2.6.0',url:'https://github.com/'+RELEASE_REPO+'/releases/download/android-v2.6.0/CYIENT-Connect.apk',notes:''}
+ assert.equal(updateDownloadURLs(release,'2.5.0').checksum,'https://github.com/'+RELEASE_REPO+'/releases/download/android-v2.6.0/SHA256SUMS.txt')
+ assert.throws(()=>updateDownloadURLs({...release,url:'https://example.com/download.apk'},'2.5.0'),/Invalid/)
+ assert.throws(()=>updateDownloadURLs(release,'2.6.0'),/not a newer/)
+ const h='a'.repeat(64)
+ assert.equal(parseReleaseChecksum(h+'  release/CYIENT-Connect.apk\n'),h)
+ assert.equal(parseReleaseChecksum(h.toUpperCase()+' *CYIENT-Connect.apk'),h)
+ assert.throws(()=>parseReleaseChecksum(h+'  unknown.apk'),/checksum/)
+ assert.throws(()=>parseReleaseChecksum(h+' CYIENT-Connect.apk\n'+h+' CYIENT-Connect.apk'),/checksum/)
+})

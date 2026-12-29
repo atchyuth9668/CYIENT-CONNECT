@@ -1,3 +1,4 @@
+import {cleanupInstalledUpdates} from './installUpdate'
 import {createEntitySource,profilePhoto,chooseProfilePhoto,removeProfilePhoto} from './entityProfiles'
 import 'react-native-url-polyfill/auto'
 import React,{useEffect,useMemo,useRef,useState} from 'react'
@@ -50,7 +51,7 @@ function Workspace(){
  const [session,setSession]=useState<Session|null>(null),[loading,setLoading]=useState(true),[profile,setProfile]=useState<Profile|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[notice,setNotice]=useState(''),[noticeTone,setNoticeTone]=useState<'success'|'danger'|'warning'>('warning'),[busy,setBusy]=useState(false),[authMode,setAuthMode]=useState<'mfa'|'password'|null>(null),[factorId,setFactorId]=useState(''),[code,setCode]=useState(''),[newPassword,setNewPassword]=useState('')
  const [availableUpdate,setAvailableUpdate]=useState<UpdateRelease|null>(null),[checkingUpdate,setCheckingUpdate]=useState(false),[updateError,setUpdateError]=useState(''),[updateChecked,setUpdateChecked]=useState(false),[dismissedUpdate,setDismissedUpdate]=useState('')
  async function checkForUpdate(){setCheckingUpdate(true);setUpdateError('');try{setAvailableUpdate(await checkUpdate());setUpdateChecked(true)}catch(e){setUpdateError('Unable to check for updates. Check your connection and try again.')}finally{setCheckingUpdate(false)}}
- useEffect(()=>{if(Platform.OS==='android')void checkForUpdate()},[])
+ useEffect(()=>{if(Platform.OS==='android'){void cleanupInstalledUpdates();void checkForUpdate()}},[])
  const [recovery,setRecovery]=useState(false),[confirmNewPassword,setConfirmNewPassword]=useState('')
  const entitySource=useMemo(()=>createEntitySource(db),[])
  const rosterSource=useMemo(()=>profile?.role==='trainer'&&profile.schoolId?createRosterSource(db,profile.schoolId):null,[profile?.id,profile?.schoolId,profile?.role])
@@ -105,7 +106,7 @@ function Workspace(){
  {profile.role==='admin'&&['Schools','Trainers','Providers'].includes(route)&&<AdminDirectoryScreen key={route} screen={route as 'Schools'|'Trainers'|'Providers'} request={adminRequest} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
  {profile.role==='admin'&&['AdminAttendance','AdminStudents'].includes(route)&&<AdminRecords key={route} kind={route==='AdminAttendance'?'attendance':'students'} request={adminRequest} download={downloadReport} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>}
 
- {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={async()=>{const [details,photo]=await Promise.all([accountDetails(db,profile.id,session!.user.id),profilePhoto(db,profile.id)]);return {...details,photo}}} choosePhoto={()=>chooseProfilePhoto(db,profile.id)} removePhoto={()=>removeProfilePhoto(db,profile.id)} save={async input=>{const name=await saveAccountDetails(db,input);setProfile(p=>p?{...p,name}:p)}} navigate={navigate} signOut={signOut}/>}
+ {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={async()=>{const [details,photo]=await Promise.all([accountDetails(db,profile.id,session!.user.id),profilePhoto(db,profile.id)]);return {...details,photo}}} choosePhoto={source=>chooseProfilePhoto(db,profile.id,source)} removePhoto={()=>removeProfilePhoto(db,profile.id)} save={async input=>{const name=await saveAccountDetails(db,input);setProfile(p=>p?{...p,name}:p)}} navigate={navigate} signOut={signOut}/>}
  {route==='Roster'&&(rosterSource?<RosterScreen source={rosterSource} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>:<Empty title="No school assigned" icon="school-outline" detail="Contact your administrator."/>)}
  {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster','Updates','Trainers','Providers','AdminAttendance','AdminStudents'].includes(route)&&!(route==='Schools'&&profile.role==='admin')&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
 

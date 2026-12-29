@@ -1,6 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js'
-import * as DocumentPicker from 'expo-document-picker'
-import {File} from 'expo-file-system'
+import * as ImagePicker from 'expo-image-picker'
+import {File,Paths} from 'expo-file-system'
 export type EntityKind='trainer'|'school'|'student'
 export type EntityTarget={kind:EntityKind;id:string}
 type Entity={id:string;name:string;active:boolean;archived:boolean;created_at:string;email?:string|null;phone?:string|null;address?:string|null;date_of_birth?:string|null;joining_date?:string|null;first_assignment?:string|null;school_name?:string|null;school_id?:string|null;has_login?:boolean;code?:string;city?:string|null;maps_url?:string|null;class_name?:string|null;roll_number?:string|null}
@@ -14,12 +14,21 @@ export async function profilePhoto(db:SupabaseClient,id:string):Promise<string|n
  const {data,error}=await db.storage.from(bucket).createSignedUrl(path(id),300)
  return error?null:data?.signedUrl||null
 }
-export async function chooseProfilePhoto(db:SupabaseClient,id:string){
- const result=await DocumentPicker.getDocumentAsync({type:['image/jpeg','image/png','image/webp'],multiple:false,copyToCacheDirectory:true})
- if(result.canceled)return false
- const selected=result.assets[0]
- if(!selected) return false
- const file=new File(selected.uri)
+export async function chooseProfilePhoto(db:SupabaseClient,id:string,source:'camera'|'gallery'='gallery'){
+ let uri:string|undefined
+ if(source==='camera'){
+  const permission=await ImagePicker.requestCameraPermissionsAsync()
+  if(!permission.granted)throw new Error(permission.canAskAgain?'Camera permission is required to take your profile photo.':'Allow camera access in Android Settings → Apps → CYIENT Connect → Permissions.')
+  const result=await ImagePicker.launchCameraAsync({mediaTypes:['images'],cameraType:ImagePicker.CameraType.front,allowsEditing:true,aspect:[1,1],quality:0.7})
+  if(result.canceled)return false
+  uri=result.assets[0]?.uri
+ }else{
+  const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:0.7})
+  if(result.canceled)return false
+  uri=result.assets[0]?.uri
+ }
+ if(!uri)return false
+ const file=new File(uri)
  try{
   if(!file.size||file.size>5242880)throw new Error('Choose a JPG, PNG or WebP image up to 5 MB.')
   const bytes=await file.arrayBuffer(),b=new Uint8Array(bytes)
@@ -28,7 +37,7 @@ export async function chooseProfilePhoto(db:SupabaseClient,id:string){
   const {error}=await db.storage.from(bucket).upload(path(id),bytes,{contentType:mime,upsert:true,cacheControl:'0'})
   if(error)throw new Error('Photo could not be uploaded. Please retry.')
   return true
- }finally{try{if(file.exists)file.delete()}catch{/* cache cleanup is best effort */}}
+ }finally{try{if(uri.startsWith(Paths.cache.uri)&&file.exists)file.delete()}catch{/* cache cleanup is best effort */}}
 }
 export async function removeProfilePhoto(db:SupabaseClient,id:string){const {error}=await db.storage.from(bucket).remove([path(id)]);if(error)throw new Error('Photo could not be removed. Please retry.');return true}
 export function createEntitySource(db:SupabaseClient):EntitySource{return {
