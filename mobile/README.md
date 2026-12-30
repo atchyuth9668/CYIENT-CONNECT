@@ -18,7 +18,7 @@ Expo SDK 58 / React Native, for Android and iOS. This is the **pilot source**, n
 - Same database permissions and server business rules as the web app. The mobile app does not use a service key or an alternate admin login.
 
 ## Push setup (not activated automatically)
-Create an Expo/EAS project, set EXPO_PUBLIC_EAS_PROJECT_ID in the mobile build and configure FCM and APNs with the project owner’s signing credentials. Deploy supabase/functions/push-dispatch only after configuring a private PUSH_DISPATCH_SECRET and EXPO_ACCESS_TOKEN in Supabase. Schedule authenticated calls using a secured server-side secret, then verify delivery, opt-out and provider receipts on physical phones. The dispatcher claims each new delivery once; the in-app inbox remains authoritative if a push is missed. Never place server keys in mobile builds.
+The Expo/EAS project is linked in app.json. Configure FCM and APNs with the project owner’s signing credentials before enabling native push. Deploy supabase/functions/push-dispatch only after configuring a private PUSH_DISPATCH_SECRET and EXPO_ACCESS_TOKEN in Supabase. Schedule authenticated calls using a secured server-side secret, then verify delivery, opt-out and provider receipts on physical phones. The dispatcher claims each new delivery once; the in-app inbox remains authoritative if a push is missed. Never place server keys in mobile builds.
 
 ## Release gates still required
 Real Android/iOS device testing, location/permission and interrupted-network scenarios, account recovery, secure-storage behavior, accessibility and device-size testing, store signing and privacy disclosures. The complete administrative editing directory, bulk roster workflow and reporting remain web-first. Native push delivery infrastructure and background synchronisation are not activated. The web app remains the management interface until native feature parity is verified.
@@ -85,10 +85,10 @@ The Android 2.6.0 verification run successfully installed v2.5.0 and upgraded it
 
 ### Expo account setup – owner atchyuth-9668
 
-The configured Expo owner is `atchyuth-9668`. The GitHub signed APK is still the live pilot distribution, and no new signing certificate is created. Account creation alone does not create an EAS project or enable push.
+The configured Expo owner is `atchyuth-9668`. The GitHub signed APK is still the live pilot distribution, and no new signing certificate is created. The Expo project has been created and linked in source; an EAS Build or push delivery has not been verified.
 
-1. From the Expo dashboard, create the CYIENT Connect project or link the mobile directory with the authenticated EAS CLI. Use your own account credentials locally. Verify the project owner and package identity.
-2. Supply the real project UUID as `EXPO_PUBLIC_EAS_PROJECT_ID`; app.config.js validates and exposes it as `extra.eas.projectId`. Never invent a UUID.
+1. The existing source is linked to [CYIENT Connect](https://expo.dev/accounts/atchyuth-9668/projects/cyient-connect), owned by `atchyuth-9668`, with the matching slug `cyient-connect`.
+2. Expo issued project UUID `ae07035d-8400-4a7e-a6a3-18b4dbe8a007`. It is stored in `app.json` as `extra.eas.projectId`; `app.config.js` validates it and allows an explicit environment override for a separate project. Keep the existing `com.cyientconnect.mobile.pilot` package for in-place upgrades. EAS Update is not enabled until the expo-updates native dependency, runtime compatibility, release channels and a signed test build have been verified.
 3. For Android notifications, configure Firebase Android for `com.cyientconnect.mobile.pilot`. Configure its Google Services JSON file through the private build environment (`GOOGLE_SERVICES_JSON` path) and the FCM v1 service account credentials through the Expo dashboard. Do not commit private credentials or service account keys.
 4. The optional `signed-pilot` EAS profile requires local Android credentials using the **existing permanent pilot signing key**. Store the credentials configuration securely outside version control. Do not let EAS generate a replacement key for the installed app. GitHub Actions remains the release path until EAS signing and upgrade compatibility are verified.
 5. Test token registration, opt out and push dispatch with test accounts and physical devices before enabling production notifications. Native push, EAS build, and store distribution are not enabled merely by setting the owner.
