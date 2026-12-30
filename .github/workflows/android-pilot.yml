@@ -44,6 +44,7 @@ jobs:
         env:
           CYIENT_ANDROID_KEYSTORE_B64: ${{ secrets.CYIENT_ANDROID_KEYSTORE_B64 }}
           CYIENT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.CYIENT_ANDROID_KEYSTORE_PASSWORD }}
+          EXPO_PUBLIC_CYIENT_EAS_UPDATES: '1'
         run: npm run android:apk
       - name: Decide if this is a permanent release
         id: release_mode
@@ -58,6 +59,10 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/CYIENT-Connect-Pilot.apk | tee dist/apk-info.txt
           grep -F "package: name='com.cyientconnect.mobile.pilot'" dist/apk-info.txt
           unzip -l dist/CYIENT-Connect-Pilot.apk | grep -F 'assets/index.android.bundle'
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree dist/CYIENT-Connect-Pilot.apk AndroidManifest.xml > dist/manifest-info.txt
+          grep -F 'expo.modules.updates.ENABLED' dist/manifest-info.txt
+          grep -F 'https://u.expo.dev/ae07035d-8400-4a7e-a6a3-18b4dbe8a007' dist/manifest-info.txt
+          grep -F 'pilot-qa' dist/manifest-info.txt
           sha256sum dist/CYIENT-Connect-Pilot.apk > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -65,6 +70,7 @@ jobs:
           path: |
             mobile/dist/CYIENT-Connect-Pilot.apk
             mobile/dist/apk-info.txt
+            mobile/dist/manifest-info.txt
             mobile/dist/SHA256SUMS.txt
             mobile/dist/signing-mode.txt
           if-no-files-found: error

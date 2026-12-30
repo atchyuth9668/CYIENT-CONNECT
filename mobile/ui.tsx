@@ -5,11 +5,11 @@ import DateTimePicker,{DateTimePickerAndroid} from '@react-native-community/date
 import * as SecureStore from 'expo-secure-store'
 export type IconName=React.ComponentProps<typeof MaterialCommunityIcons>['name']
 type Mode='system'|'light'|'dark'
-const light={dark:false,bg:'#F2F7F6',surface:'#FFFFFF',surfaceAlt:'#EDF5F3',ink:'#15363B',muted:'#53687B',border:'#D9E3E8',primary:'#087B7A',onPrimary:'#FFFFFF',primarySoft:'#DDF2F0',navy:'#123C40',heroText:'#FFFFFF',heroMuted:'#C2D8E4',success:'#19704B',successSoft:'#E3F4E9',warning:'#915300',warningSoft:'#FFF0D6',danger:'#AB3737',dangerSoft:'#FCE7E5',shadow:'#10283C'}
+const light={dark:false,bg:'#F4F7F8',surface:'#FFFFFF',surfaceAlt:'#EFF5F4',ink:'#142D36',muted:'#53687B',border:'#E0E8EA',primary:'#08796E',onPrimary:'#FFFFFF',primarySoft:'#DDF2F0',navy:'#0B5653',heroText:'#FFFFFF',heroMuted:'#C2D8E4',success:'#19704B',successSoft:'#E3F4E9',warning:'#915300',warningSoft:'#FFF0D6',danger:'#AB3737',dangerSoft:'#FCE7E5',shadow:'#10283C'}
 const dark={dark:true,bg:'#0C1824',surface:'#142637',surfaceAlt:'#203549',ink:'#EDF5FA',muted:'#A9BECE',border:'#344B5C',primary:'#79D8CE',onPrimary:'#09282B',primarySoft:'#204B4C',navy:'#18394E',heroText:'#FFFFFF',heroMuted:'#C7DBE7',success:'#9DE0B4',successSoft:'#204435',warning:'#F9CA83',warningSoft:'#4B3925',danger:'#FFAAA5',dangerSoft:'#4D3034',shadow:'#000000'}
 export type Palette=typeof light
 const Theme=createContext({c:light,mode:'system' as Mode,setMode:(_:Mode)=>{}})
-export function DesignProvider({children,initialMode='system',persist=true}:{children:React.ReactNode;initialMode?:Mode;persist?:boolean}){
+export function DesignProvider({children,initialMode='light',persist=true}:{children:React.ReactNode;initialMode?:Mode;persist?:boolean}){
  const scheme=useColorScheme(),[mode,setMode]=useState<Mode>(initialMode)
  useEffect(()=>{let live=true;if(persist&&Platform.OS!=='web')void SecureStore.getItemAsync('cyient.theme').then(v=>{if(live&&(v==='system'||v==='light'||v==='dark'))setMode(v)}).catch(()=>{});return()=>{live=false}},[persist])
  const change=(v:Mode)=>{setMode(v);if(persist&&Platform.OS!=='web')void SecureStore.setItemAsync('cyient.theme',v).catch(()=>{})}
@@ -24,7 +24,7 @@ export function Icon({name,size=22,color}:{name:IconName;size?:number;color?:str
 export function Brand({size=42}:{size?:number}){return <Image source={require('./icon.png')} accessibilityLabel="CYIENT Connect" style={{width:size,height:size,borderRadius:size*.23}} resizeMode="contain"/>}
 export function Row({children,style}:{children:React.ReactNode;style?:ViewStyle}){return <View style={[{flexDirection:'row',alignItems:'center',gap:10},style]}>{children}</View>}
 export function Stack({children,gap=12,style}:{children:React.ReactNode;gap?:number;style?:ViewStyle}){return <View style={[{gap},style]}>{children}</View>}
-export function Card({children,style,padding=16}:{children:React.ReactNode;style?:ViewStyle;padding?:number}){const {c}=useDesign();return <View style={[{backgroundColor:c.surface,borderColor:c.border,borderWidth:1,borderRadius:15,padding,gap:12},style]}>{children}</View>}
+export function Card({children,style,padding=16}:{children:React.ReactNode;style?:ViewStyle;padding?:number}){const {c}=useDesign();return <View style={[{backgroundColor:c.surface,borderColor:c.border,borderWidth:1,borderRadius:18,padding,gap:12},style]}>{children}</View>}
 export function Section({title,action,onAction}:{title:string;action?:string;onAction?:()=>void}){const {c}=useDesign();return <Row style={{justifyContent:'space-between',marginTop:6}}><Text variant="h2" style={{flex:1}}>{title}</Text>{action&&onAction&&<Pressable accessibilityRole="button" onPress={onAction} hitSlop={6} style={{minHeight:44,justifyContent:'center'}}><Text variant="small" weight="700" color={c.primary}>{action}</Text></Pressable>}</Row>}
 export function Button({label,onPress,disabled=false,loading=false,secondary=false,variant,icon,compact=false}:{label:string;onPress:()=>void;disabled?:boolean;loading?:boolean;secondary?:boolean;variant?:'primary'|'secondary'|'danger'|'text'|'white';icon?:IconName;compact?:boolean}){
  const {c}=useDesign();const v=variant||(secondary?'secondary':'primary'),text=v==='primary'?c.onPrimary:v==='danger'?c.danger:v==='white'?'#12364C':c.primary,bg=v==='primary'?c.primary:v==='danger'?c.dangerSoft:v==='white'?'#FFFFFF':v==='text'?'transparent':c.primarySoft
