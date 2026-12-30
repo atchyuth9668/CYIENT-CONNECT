@@ -69,6 +69,12 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" || { cat /tmp/cyient-emulator.log; exit 1; }
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          # Allow the freshly booted launcher and system services to settle before install.
+          sleep 20
       - name: Install and verify APK opens
         run: |
           if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.6.0'" apk/apk-info.txt; then
@@ -79,12 +85,29 @@ jobs:
           else
             adb install apk/CYIENT-Connect-Pilot.apk
           fi
-          adb shell am start -n com.cyientconnect.mobile.pilot/.MainActivity
           mkdir -p native-proof
-          for i in {1..20}; do
-            adb shell uiautomator dump /sdcard/cyient.xml || true
-            adb shell cat /sdcard/cyient.xml > native-proof/window.xml || true
-            if grep -qi 'Welcome back' native-proof/window.xml && grep -qi 'Sign in' native-proof/window.xml && grep -qi 'Forgot password' native-proof/window.xml; then break; fi
+          app=com.cyientconnect.mobile.pilot
+          adb shell am start -W -n "$app/.MainActivity"
+          # Only recover from the observed emulator system-launcher ANR.
+          # Never dismiss CYIENT Connect's own crash/ANR or weaken its UI assertions.
+          launcher_recoveries=0
+          for i in {1..30}; do
+            adb shell rm -f /sdcard/cyient.xml
+            if adb shell uiautomator dump /sdcard/cyient.xml >/dev/null; then
+              adb shell cat /sdcard/cyient.xml > native-proof/window.xml
+            else
+              : > native-proof/window.xml
+            fi
+            if grep -qi 'Welcome back' native-proof/window.xml && grep -qi 'Sign in' native-proof/window.xml && grep -qi 'Forgot password' native-proof/window.xml && grep -q "package=\"$app\"" native-proof/window.xml; then break; fi
+            if grep -q "Pixel Launcher isn.t responding" native-proof/window.xml && test "$launcher_recoveries" -lt 2; then
+              cp native-proof/window.xml "native-proof/launcher-anr-$launcher_recoveries.xml"
+              adb exec-out screencap -p > "native-proof/launcher-anr-$launcher_recoveries.png"
+              read -r x y < <(python3 -c 'import xml.etree.ElementTree as E,re; nodes=list(E.parse("native-proof/window.xml").iter("node")); assert any(n.get("package")=="android" and "Pixel Launcher" in n.get("text","") and "responding" in n.get("text","") for n in nodes); n=next(n for n in nodes if n.get("package")=="android" and n.get("text")=="Close app"); x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds",""))); print((x1+x2)//2,(y1+y2)//2)')
+              adb shell input tap "$x" "$y"
+              launcher_recoveries=$((launcher_recoveries+1))
+              sleep 3
+              adb shell am start -W -n "$app/.MainActivity"
+            fi
             sleep 3
           done
           adb exec-out screencap -p > native-proof/login.png
@@ -92,16 +115,29 @@ jobs:
           grep -qi 'Welcome back' native-proof/window.xml
           grep -qi 'Sign in' native-proof/window.xml
           grep -qi 'Forgot password' native-proof/window.xml
+          grep -q "package=\"$app\"" native-proof/window.xml
           read -r x y < <(python3 -c 'import xml.etree.ElementTree as E,re; n=next(n for n in E.parse("native-proof/window.xml").iter("node") if "forgot password" in (n.get("content-desc","")+" "+n.get("text","")).lower()); x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds",""))); print((x1+x2)//2,(y1+y2)//2)')
           adb shell input tap "$x" "$y"
           for i in {1..10}; do
-            adb shell uiautomator dump /sdcard/cyient.xml || true
-            adb shell cat /sdcard/cyient.xml > native-proof/recovery.xml || true
-            if grep -qi 'Open password recovery' native-proof/recovery.xml; then break; fi
+            adb shell rm -f /sdcard/cyient.xml
+            if adb shell uiautomator dump /sdcard/cyient.xml >/dev/null; then
+              adb shell cat /sdcard/cyient.xml > native-proof/recovery.xml
+            else
+              : > native-proof/recovery.xml
+            fi
+            if grep -qi 'Open password recovery' native-proof/recovery.xml && grep -q "package=\"$app\"" native-proof/recovery.xml; then break; fi
             sleep 2
           done
           grep -qi 'Open password recovery' native-proof/recovery.xml
+          grep -q "package=\"$app\"" native-proof/recovery.xml
           adb exec-out screencap -p > native-proof/recovery.png
+      - name: Collect emulator diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p native-proof
+          adb logcat -d -t 1500 > native-proof/logcat.txt || true
+          adb shell dumpsys activity activities > native-proof/activities.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
