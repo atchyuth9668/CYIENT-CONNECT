@@ -2,7 +2,8 @@
   "expo": {
     "name": "CYIENT Connect",
     "slug": "cyient-connect",
-    "version": "2.5.0",
+    "scheme": "cyientconnect",
+    "version": "2.6.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./icon.png",
@@ -16,7 +17,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#078e8e"
       },
-      "versionCode": 7,
+      "versionCode": 8,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]
