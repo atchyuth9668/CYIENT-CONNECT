@@ -3,6 +3,16 @@ module.exports = ({config}) => {
   const pilot = process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT === '1';
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || config.extra?.eas?.projectId;
   if (projectId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) throw new Error('Invalid EAS project ID');
+  const pilotOTA = pilot && process.env.EXPO_PUBLIC_CYIENT_EAS_UPDATES === '1';
+  if (pilotOTA && !projectId) throw new Error('Expo project ID is required for pilot updates');
+  if (pilotOTA) {
+    const backend = require('./android-pilot.config.json');
+    if (process.env.EXPO_PUBLIC_SUPABASE_URL !== backend.supabaseUrl ||
+        process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY !== backend.publishableKey ||
+        process.env.EXPO_PUBLIC_API_URL !== backend.apiUrl) {
+      throw new Error('Pilot OTA must target the approved live pilot backend. Check the public build environment.');
+    }
+  }
   return {
     owner: 'atchyuth-9668',
     ...config,
@@ -21,6 +31,12 @@ module.exports = ({config}) => {
         'android.permission.ACCESS_BACKGROUND_LOCATION',
       ],
     },
+    // Only an explicitly opted-in signed pilot build can use the OTA test channel.
+    // Change the app version whenever native dependencies or configuration change.
+    ...(pilotOTA ? {
+      runtimeVersion: 'cyient-pilot-' + config.version,
+      updates: { enabled: true, url: 'https://u.expo.dev/' + projectId, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0, requestHeaders: { 'expo-channel-name': 'pilot-qa' } },
+    } : { updates: { enabled: false } }),
     extra: {...config.extra, ...(projectId ? {eas: {...config.extra?.eas, projectId}} : {}), personalPilot: pilot},
   };
 };
