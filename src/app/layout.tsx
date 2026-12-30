@@ -6,6 +6,7 @@ import Script from 'next/script'
 export const metadata: Metadata = {
   title: "CYIENT Connect | CyAILS",
   description: "Training operations, attendance and school support.",
+  icons: { icon: "/cyails-icon-192.png", apple: "/cyails-icon-192.png" },
   openGraph: {
     title: "CYIENT Connect | CyAILS",
     description: "Training operations, attendance and school support.",

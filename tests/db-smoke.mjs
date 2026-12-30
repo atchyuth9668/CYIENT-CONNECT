@@ -568,6 +568,7 @@ try {
  console.log('PASS: curriculum evidence, coordinator isolation, regional multi-school scope, revocation, scheduled digest dedupe, isolated backup and restore.')
  console.log('PASS: inventory history; atomic CSV; class promotion and retry; historical assessment snapshots; triage; private inbox and school/role isolation.')
  console.log('PASS: MFA enrollment gate and temporary-credential reset session isolation.')
+ if(process.env.CYIENT_SCALE==='1'){const {enterpriseScale}=await import('./enterprise-scale.mjs');await enterpriseScale({db,user,adminUser:ids.adminUser})}
  console.log('PASS: baseline + migration twice; admin visibility; school isolation; trainer GPS + duplicate + checkout; student mark/update; leave approval; automatic all-school provider coverage including future schools and deactivation; mandatory per-issue resolution proof and private attachment access; issue transitions, replacement and transfer history, independent reversible deletion, retained history and audit; guarded permanent deletion of unused archived schools and staff with linked Auth removal; initial password gate and stale-session isolation.')
 } catch(e) {console.error('FAIL:',e.stack,e.code,e.detail,e.where);process.exitCode=1}
 finally{await db.close()}

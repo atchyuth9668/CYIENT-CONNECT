@@ -42,7 +42,7 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   return <aside className="workspace-sidebar">
     <div className="flex items-center justify-between gap-3 px-5 h-17 border-b border-slate-200">
       <Link href="/dashboard" onClick={()=>setOpen(false)} className="flex items-center gap-3 min-w-0">
-        <img src="/icon-192.png" alt="" className="brand-logo"/>
+        <img src="/cyails-icon-192.png" alt="" className="brand-logo"/>
         <span className="font-semibold tracking-[-.025em] text-[17px] text-[#172c45] whitespace-nowrap">CYIENT Connect</span>
       </Link>
       <button type="button" className="ui-secondary mobile-nav-toggle !p-2" aria-label={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-navigation" onClick={()=>setOpen(v=>!v)}>{open?<X size={19}/>:<Menu size={19}/>}</button>
