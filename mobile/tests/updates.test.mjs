@@ -44,3 +44,17 @@ test('in-app installer only accepts newer official release URLs and a valid APK 
  assert.throws(()=>parseReleaseChecksum(h+'  unknown.apk'),/checksum/)
  assert.throws(()=>parseReleaseChecksum(h+' CYIENT-Connect.apk\n'+h+' CYIENT-Connect.apk'),/checksum/)
 })
+
+test('temporary native transfer failures retry and recover, while repeated failure is bounded',async()=>{
+ const {retryTransfer}=await import('../updates.ts')
+ let calls=0,waits=[]
+ assert.equal(await retryTransfer(async()=>{if(++calls<3)throw Error('request cancelled');return 'verified'},3,async ms=>{waits.push(ms)}),'verified')
+ assert.deepEqual(waits,[1000,2000])
+ calls=0
+ await assert.rejects(()=>retryTransfer(async()=>{calls++;throw Error('offline')},2,async()=>{}),/offline/)
+ assert.equal(calls,2)
+})
+test('2.6.0 users can update to 2.6.1 with the exact official download',()=>{
+ const tag='android-v2.6.1',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
+ assert.equal(releaseFromGitHub({tag_name:tag,draft:false,prerelease:false,assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]},'2.6.0').url,url)
+})

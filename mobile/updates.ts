@@ -1,5 +1,5 @@
 export const RELEASE_REPO='atchyuth9668/CYIENT-CONNECT'
-export const VERSION='2.6.0'
+export const VERSION='2.6.1'
 export type UpdateRelease={version:string;url:string;notes:string}
 function parts(v:string){const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v);return m?m.slice(1).map(Number):null}
 export function newerVersion(candidate:string,current:string){const a=parts(candidate),b=parts(current);if(!a||!b)return false;for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];return false}
@@ -14,9 +14,20 @@ export function releaseFromGitHub(value:unknown,current=VERSION):UpdateRelease|n
  if(asset?.browser_download_url!==expected)return null
  return {version,url:expected,notes:typeof r.body==='string'?r.body.slice(0,600):''}
 }
+// Retry transient transport failures only; validation runs after the successful transfer.
+export async function retryTransfer<T>(operation:()=>Promise<T>,attempts=3,wait:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms))):Promise<T>{
+ for(let i=0;;i++){try{return await operation()}catch(e){if(i>=attempts-1)throw e;await wait(1000*(i+1))}}
+}
 export async function checkUpdate(current=VERSION,fetcher:typeof fetch=fetch):Promise<UpdateRelease|null>{
- const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000)
- try{const response=await fetcher('https://api.github.com/repos/'+RELEASE_REPO+'/releases/latest',{headers:{Accept:'application/vnd.github+json'},signal:ctrl.signal});if(response.status===404)return null;if(!response.ok)throw new Error('Unable to check for updates. Try again later.');return releaseFromGitHub(await response.json(),current)}finally{clearTimeout(timer)}
+ try{
+  const response=await retryTransfer(async()=>{
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),30000)
+   try{const response=await fetcher('https://api.github.com/repos/'+RELEASE_REPO+'/releases/latest',{headers:{Accept:'application/vnd.github+json'},signal:ctrl.signal});if(response.status>=500||response.status===429)throw new Error('Temporary update service failure.');return response}finally{clearTimeout(timer)}
+  },2)
+  if(response.status===404)return null
+  if(!response.ok)throw new Error('Update service unavailable.')
+  return releaseFromGitHub(await response.json(),current)
+ }catch{throw new Error('Unable to check for updates. Check your connection and try again.')}
 }
 
 // Only this repository's signed public Android releases are eligible.
