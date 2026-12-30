@@ -82,3 +82,16 @@ On the repository owner's Windows PC (GitHub CLI installed with an authenticated
 ### Android release verification — emulator recovery
 
 The Android 2.6.0 verification run successfully installed v2.5.0 and upgraded it in place to the signed v2.6.0 APK, but the fresh emulator showed a Pixel Launcher application-not-responding dialog over CYIENT Connect. The smoke workflow now allows Android services to settle after boot, checks the current UI hierarchy, and retries only when that precise system-launcher dialog is detected (at most twice). It still requires the installed version, CYIENT Connect's own sign-in screen, and password recovery screen to pass. The app's crash or ANR is not ignored. Emulator diagnostics are attached for investigation. The release remains gated on successful native smoke verification; do not publish separately or rotate the permanent signing key to bypass a failure.
+
+### Expo account setup – owner atchyuth-9668
+
+The configured Expo owner is `atchyuth-9668`. The GitHub signed APK is still the live pilot distribution, and no new signing certificate is created. Account creation alone does not create an EAS project or enable push.
+
+1. From the Expo dashboard, create the CYIENT Connect project or link the mobile directory with the authenticated EAS CLI. Use your own account credentials locally. Verify the project owner and package identity.
+2. Supply the real project UUID as `EXPO_PUBLIC_EAS_PROJECT_ID`; app.config.js validates and exposes it as `extra.eas.projectId`. Never invent a UUID.
+3. For Android notifications, configure Firebase Android for `com.cyientconnect.mobile.pilot`. Configure its Google Services JSON file through the private build environment (`GOOGLE_SERVICES_JSON` path) and the FCM v1 service account credentials through the Expo dashboard. Do not commit private credentials or service account keys.
+4. The optional `signed-pilot` EAS profile requires local Android credentials using the **existing permanent pilot signing key**. Store the credentials configuration securely outside version control. Do not let EAS generate a replacement key for the installed app. GitHub Actions remains the release path until EAS signing and upgrade compatibility are verified.
+5. Test token registration, opt out and push dispatch with test accounts and physical devices before enabling production notifications. Native push, EAS build, and store distribution are not enabled merely by setting the owner.
+
+### 2.7.0 visual redesign
+Web executive overview and service desk now emphasize operational metrics, real activity data, approval queues and compact ticket cards. Android punch view, recorded-day calendar, duration ring and timeline use the existing scoped attendance response, including its 30-record history limit. Unrecorded days are not treated as absent. Android release remains subject to permanent signing, emulator upgrade and launch/recovery tests.

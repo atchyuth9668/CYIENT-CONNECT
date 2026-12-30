@@ -1,8 +1,42 @@
 {
-  "cli": { "appVersionSource": "remote" },
-  "build": {
-    "preview": {"distribution":"internal","environment":"preview","android":{"buildType":"apk"}},
-    "production": {"distribution":"store","environment":"production","autoIncrement":true,"android":{"buildType":"app-bundle"}}
+  "cli": {
+    "appVersionSource": "remote"
   },
-  "submit": {"production":{"android":{"track":"internal"},"ios":{}}}
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "environment": "production",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "signed-pilot": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "EXPO_PUBLIC_CYIENT_ANDROID_PILOT": "1"
+      },
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "local"
+      },
+      "autoIncrement": false
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal"
+      },
+      "ios": {}
+    }
+  }
 }

@@ -77,11 +77,11 @@ jobs:
           sleep 20
       - name: Install and verify APK opens
         run: |
-          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.6.1'" apk/apk-info.txt; then
-            curl --fail --location --retry 3 -o /tmp/cyient-v260.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.6.0/CYIENT-Connect.apk"
-            adb install /tmp/cyient-v260.apk
+          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.7.0'" apk/apk-info.txt; then
+            curl --fail --location --retry 3 -o /tmp/cyient-v261.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.6.1/CYIENT-Connect.apk"
+            adb install /tmp/cyient-v261.apk
             adb install -r apk/CYIENT-Connect-Pilot.apk
-            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.6.1'
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.7.0'
           else
             adb install apk/CYIENT-Connect-Pilot.apk
           fi
