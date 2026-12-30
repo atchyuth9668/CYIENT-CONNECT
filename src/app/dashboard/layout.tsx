@@ -6,7 +6,8 @@ import {MfaChallenge} from '@/components/mfa-challenge'
 import {createSupabaseBrowserClient} from '@/lib/supabase'
 import { getCurrentUser, signOut } from '@/lib/auth'
 import { Sidebar, activeNavigation } from '@/components/sidebar'
-import { ChevronRight, LogOut, Loader2 } from 'lucide-react'
+import { ChevronRight, LogOut, Loader2, Bell } from 'lucide-react'
+import Link from 'next/link'
 import type { StaffProfile } from '@/types/database'
 import FirstPasswordChange from '@/components/first-password-change'
 import {isOversight} from '@/lib/expansion'
@@ -67,7 +68,7 @@ function WorkspaceShell({profile,logout,error,children}:{profile:StaffProfile;lo
             <span className="text-slate-800 font-medium truncate">{current.name}</span>
           </nav>
           <div className="flex items-center gap-3 ml-auto min-w-0">
-            <span aria-hidden="true" className="grid place-items-center w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 font-semibold shrink-0">{initials}</span>
+            <Link href="/dashboard/notifications" aria-label="Notifications" className="ui-secondary !p-2"><Bell size={18}/></Link><Link href="/dashboard/settings" aria-label="Account profile" className="grid place-items-center w-9 h-9 rounded-full bg-indigo-50 text-indigo-700 font-semibold shrink-0">{initials}</Link>
             <div className="min-w-0 text-right leading-tight"><p className="font-semibold text-slate-900 truncate max-w-48" title={profile.full_name}>{profile.full_name}</p>{profile.full_name.trim().toLowerCase()!==roles[profile.role].toLowerCase()&&<p className="text-xs text-slate-500 mt-0.5">{roles[profile.role]}</p>}</div>
             <button type="button" onClick={logout} className="ui-secondary shrink-0 ml-1" aria-label="Sign out"><LogOut size={16} aria-hidden="true"/><span className="hidden sm:inline">Sign out</span></button>
           </div>

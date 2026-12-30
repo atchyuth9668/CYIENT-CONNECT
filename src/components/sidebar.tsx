@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ClipboardList, CalendarDays, School, GraduationCap, Wrench, Menu, X, Blocks, Settings, Bell, Boxes, Award, ArrowRightLeft, BookOpen, ShieldCheck, CalendarClock } from 'lucide-react'
+import { LayoutDashboard, ClipboardCheck, UsersRound, BarChart3, ClipboardList, CalendarDays, School, GraduationCap, Wrench, Menu, X, ChevronDown, Settings, Bell, Boxes, Award, ArrowRightLeft, BookOpen, ShieldCheck, CalendarClock } from 'lucide-react'
 import { useState } from 'react'
 import type { Role } from '@/types/database'
 
@@ -34,6 +34,7 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const active = activeNavigation(pathname, role)
+  const [expanded,setExpanded]=useState<Record<string,boolean>>({})
   const available = navItems.filter(item => item.roles.includes(role))
   const groups = [...new Set(available.map(item => item.group))]
   const mobilePaths=role==='trainer'?['/dashboard','/dashboard/attendance','/dashboard/students','/dashboard/issues']:role==='service_provider'?['/dashboard','/dashboard/issues','/dashboard/notifications','/dashboard/settings']:['/dashboard','/dashboard/schools','/dashboard/attendance','/dashboard/notifications']
@@ -41,15 +42,15 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   return <aside className="workspace-sidebar">
     <div className="flex items-center justify-between gap-3 px-5 h-17 border-b border-slate-200">
       <Link href="/dashboard" onClick={()=>setOpen(false)} className="flex items-center gap-3 min-w-0">
-        <span className="brand-mark"><Blocks size={21} strokeWidth={1.8} aria-hidden="true"/></span>
-        <span className="font-semibold tracking-[-.025em] text-[17px] text-[#172c45] whitespace-nowrap">CYIENT AI LABS</span>
+        <img src="/icon-192.png" alt="" className="brand-logo"/>
+        <span className="font-semibold tracking-[-.025em] text-[17px] text-[#172c45] whitespace-nowrap">CYIENT Connect</span>
       </Link>
       <button type="button" className="ui-secondary mobile-nav-toggle !p-2" aria-label={open?'Close navigation':'Open navigation'} aria-expanded={open} aria-controls="workspace-navigation" onClick={()=>setOpen(v=>!v)}>{open?<X size={19}/>:<Menu size={19}/>}</button>
     </div>
-    <nav id="workspace-navigation" aria-label="Main navigation" className={(open?'block':'hidden')+' lg:block px-3 py-4 lg:py-5 space-y-5'}>
+    <nav id="workspace-navigation" aria-label="Main navigation" className={(open?'block':'hidden')+' lg:block px-3 py-4 lg:py-5 space-y-2'}>
       {groups.map(group=><div key={group}>
-        {group!=='Overview'&&<p className="px-3 mb-2 text-[11px] tracking-wider uppercase font-semibold text-slate-500">{group}</p>}
-        <div className="space-y-1">{available.filter(item=>item.group===group).map(item=><Link key={item.href} href={item.href} onClick={()=>setOpen(false)} aria-current={active.href===item.href?'page':undefined} className="workspace-nav-link">
+        {group!=='Overview'&&<button type="button" className="nav-group-toggle" aria-expanded={expanded[group]??(active.group===group||group==='Directory')} aria-controls={'nav-group-'+group} onClick={()=>setExpanded(v=>({...v,[group]:!(v[group]??(active.group===group||group==='Directory'))}))}>{group}<ChevronDown size={15} className={(expanded[group]??(active.group===group||group==='Directory'))?'rotate-180':''}/></button>}
+        <div id={'nav-group-'+group} hidden={group!=='Overview'&&!(expanded[group]??(active.group===group||group==='Directory'))} className="space-y-1">{available.filter(item=>item.group===group).map(item=><Link key={item.href} href={item.href} onClick={()=>setOpen(false)} aria-current={active.href===item.href?'page':undefined} className="workspace-nav-link">
           <item.icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0"/>{item.name}
         </Link>)}</div>
       </div>)}

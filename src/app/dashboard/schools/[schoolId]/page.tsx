@@ -2,6 +2,8 @@
 import {Suspense,useEffect,useState} from 'react'
 import Link from 'next/link'
 import {useParams} from 'next/navigation'
+import EntityProfile from '@/components/entity-profile'
+import {AdminDirectory} from '@/components/admin-directory'
 import {useStaff} from '@/components/staff-context'
 import {getSchoolOverview,getSchoolRecords} from '@/actions/trainer-history'
 import {assignmentStatus,assignmentDateNote} from '@/lib/trainer-history'
@@ -65,4 +67,4 @@ function SchoolHistory(){
   </section>
  </div>
 }
-export default function SchoolPage(){return <Suspense fallback={<p>Loading school…</p>}><SchoolHistory/></Suspense>}
+export default function SchoolPage(){const {schoolId}=useParams<{schoolId:string}>();return <EntityProfile kind="school" id={schoolId} records={<Suspense fallback={<p>Loading school records…</p>}><SchoolHistory/></Suspense>} management={<AdminDirectory section="schools" targetId={schoolId}/>}/>}

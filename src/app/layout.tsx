@@ -4,10 +4,10 @@ import Script from 'next/script'
 
 
 export const metadata: Metadata = {
-  title: "CYIENT AI LABS | Training Management",
+  title: "CYIENT Connect | CyAILS",
   description: "Training operations, attendance and school support.",
   openGraph: {
-    title: "CYIENT AI LABS | Training Management",
+    title: "CYIENT Connect | CyAILS",
     description: "Training operations, attendance and school support.",
   },
 }
@@ -19,11 +19,11 @@ export default function RootLayout({
     <html lang="en" className="h-full antialiased">
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#235a9f" />
+        <meta name="theme-color" content="#087b7a" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="CYIENT AI LABS" />
+        <meta name="apple-mobile-web-app-title" content="CYIENT Connect" />
       </head>
       <body className="min-h-full flex flex-col">
         <Script id="sw-register" strategy="afterInteractive">

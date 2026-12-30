@@ -15,7 +15,7 @@ const school={id:'s1',name:'Current School',code:'CS',city:'Vizag',is_active:tru
 const trainer={id:'t1',school_id:'s1',full_name:'Current Trainer',email:'trainer@example.com',role:'trainer',is_active:true,user_id:'u1'}
 const directory={schools:[school],staff:[trainer],deletedSchools:[{id:'s2',name:'Former School',code:'FS'}],deletedStaff:[{id:'t2',full_name:'Former Trainer',email:'former@example.com'}]}
 
-function render(section,{role='admin',addSchool=false}={}){
+function render(section,{role='admin',addSchool=false,targetId}={}){
   const exports={}
   let openForm=addSchool
   const fakeReact={...React,useState(initial){
@@ -34,19 +34,25 @@ function render(section,{role='admin',addSchool=false}={}){
     '@/actions/management':{},
   }
   vm.runInNewContext(code,{exports,require:id=>dependencies[id]??require(id)})
-  return renderToStaticMarkup(React.createElement(exports.AdminDirectory,{section}))
+  return renderToStaticMarkup(React.createElement(exports.AdminDirectory,{section,targetId}))
 }
 
 test('schools section shows school actions and school archives only',()=>{
   const html=render('schools')
-  for(const text of ['Add school','School directory','Current School','Delete school','Archived schools','Former School'])assert.ok(html.includes(text),text)
+  for(const text of ['Add school','School directory','Current School','Archived schools'])assert.ok(html.includes(text),text)
   for(const text of ['Replace trainer','Trainer directory','Current Trainer','Archived trainers','Former Trainer'])assert.ok(!html.includes(text),text)
 })
 
 test('trainers section shows replacement, trainer records and trainer archives only',()=>{
   const html=render('trainers')
-  for(const text of ['Replace trainer','Trainer directory','Current Trainer','Current School','Delete trainer','Archived trainers','Former Trainer'])assert.ok(html.includes(text),text)
+  for(const text of ['Replace trainer','Trainer directory','Current Trainer','Current School','Archived trainers'])assert.ok(html.includes(text),text)
   for(const text of ['Add school','School directory','Delete school','Archived schools','Former School','Add trainer'])assert.ok(!html.includes(text),text)
+})
+
+test('management actions are available only inside selected records',()=>{
+ const schools=render('schools',{targetId:'s1'});assert.match(schools,/Edit school/);assert.match(schools,/Archive school/);assert.match(schools,/Replace trainer/);assert.doesNotMatch(schools,/School directory/)
+ const trainers=render('trainers',{targetId:'t1'});assert.match(trainers,/Edit trainer/);assert.match(trainers,/Archive trainer/);assert.match(trainers,/Reset login/);assert.doesNotMatch(trainers,/Trainer directory/)
+ assert.doesNotMatch(render('schools'),/Archive school|Edit school/);assert.doesNotMatch(render('trainers'),/Archive trainer|Edit trainer/)
 })
 
 test('creating a school still includes all initial trainer login fields',()=>{

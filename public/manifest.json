@@ -1,11 +1,11 @@
 {
-  "name": "CYIENT AI LABS | Training Management",
-  "short_name": "CYIENT AI LABS",
+  "name": "CYIENT Connect | CyAILS",
+  "short_name": "CYIENT Connect",
   "description": "Training operations, attendance and school support.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#235a9f",
+  "theme_color": "#087b7a",
   "orientation": "portrait",
   "icons": [
     {
@@ -19,6 +19,9 @@
       "type": "image/png"
     }
   ],
-  "categories": ["education", "productivity"],
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "lang": "en"
 }

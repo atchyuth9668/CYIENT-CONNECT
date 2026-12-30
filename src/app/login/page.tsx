@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { signIn } from '@/lib/auth'
-import { Blocks, Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -34,8 +34,8 @@ export default function LoginPage() {
 
   return <main className="auth-shell">
     <div className="auth-brand">
-      <span className="brand-mark"><Blocks size={27} strokeWidth={1.8} aria-hidden="true"/></span>
-      <div><p className="font-semibold text-xl sm:text-3xl tracking-tight leading-tight">CYIENT AI LABS</p><p className="text-sm text-slate-300 mt-1 sm:mt-3">Training management</p></div>
+      <img src="/icon-192.png" alt="" className="brand-logo"/>
+      <div><p className="font-semibold text-xl sm:text-3xl tracking-tight leading-tight">CYIENT Connect</p><p className="text-sm text-slate-300 mt-1 sm:mt-3">CyIENT AI Lab for Schools</p></div>
     </div>
     <div className="auth-main">
       <div className="auth-form">
@@ -56,7 +56,7 @@ export default function LoginPage() {
           <Link href="/forgot-password" className="block text-right text-sm text-indigo-700">Forgot password?</Link>
           <button type="submit" disabled={loading} className="ui-primary w-full !py-3">{loading?<Loader2 size={17} className="animate-spin"/>:<ArrowRight size={17}/>} {loading?'Signing in…':'Sign in'}</button>
         </form>
-        <p className="mt-8 pt-5 border-t border-slate-200 text-sm text-slate-500">Need access? Contact your administrator.</p>
+        <p className="mt-8 pt-5 border-t border-slate-200 text-sm text-slate-500">Need access? Contact your administrator.</p><div className="flex items-center justify-center gap-4 mt-6"><img className="max-h-12 max-w-28 object-contain" src="/cyails.webp" alt="CyAILS"/><img className="max-h-10 max-w-32 object-contain" src="/cyient-foundation.png" alt="Cyient Foundation"/></div>
       </div>
     </div>
   </main>

@@ -207,3 +207,27 @@ export async function resetStaffLogin(id:string){
     return await trainerAccountOperation(supabase,{action:'reset_staff_login',profileId:id})
   }catch(e){return {success:false,error:message(e)}}
 }
+
+// The directory only transfers one bounded page. Existing getDirectory is
+// retained for replacement/selectors and compatibility with older APKs.
+export async function getDirectoryPage(input:{section:'schools'|'trainers';archived:boolean;search:string;page:number}){
+ const {supabase,profile}=await getAuthenticatedStaff()
+ if(profile.role!=='admin')throw new Error('Administrator access required.')
+ if(!['schools','trainers'].includes(input.section)||typeof input.archived!=='boolean'||typeof input.search!=='string'||!Number.isInteger(input.page)||input.page<0||input.page>100000)throw new Error('Invalid directory filters.')
+ const school=input.section==='schools',table=school?'schools':'staff_profiles',size=20
+ let q=supabase.from(table).select(school?'id,name,code,city,address,is_active,deleted_at':'id,full_name,email,phone,school_id,is_active,user_id,deleted_at',{count:'exact'})
+ let archive=supabase.from(table).select('id',{count:'exact',head:true}).not('deleted_at','is',null)
+ if(!school){q=q.eq('role','trainer');archive=archive.eq('role','trainer')}
+ q=input.archived?q.not('deleted_at','is',null):q.is('deleted_at',null)
+ const term=input.search.trim().slice(0,100)
+ if(term){const literal=term.replace(/[\\%_*]/g,c=>'\\'+c),pattern=JSON.stringify('%'+literal+'%');q=q.or((school?['name','code','city']:['full_name','email','phone']).map(k=>k+'.ilike.'+pattern).join(','))}
+ const [{data,error,count},arch]=await Promise.all([q.order(school?'name':'full_name').order('id').range(input.page*size,input.page*size+size-1),archive])
+ if(error||arch.error)throw new Error('Unable to load directory.')
+ // Only fetch names for the current page, never the complete school directory.
+ const rows=(data||[]) as unknown as Array<{id:string;school_id?:string|null;[k:string]:unknown}>
+ const ids=[...new Set(rows.flatMap(r=>r.school_id?[r.school_id]:[]))]
+ const names=ids.length?await supabase.from('schools').select('id,name').in('id',ids):null
+ if(names?.error)throw new Error('Unable to load assigned schools.')
+ const map=new Map((names?.data||[]).map(s=>[s.id,s.name]))
+ return {rows:rows.map(r=>({...r,school_name:r.school_id?map.get(r.school_id)||null:null})),count:count||0,archivedCount:arch.count||0,pageSize:size}
+}
