@@ -49,3 +49,9 @@
 
 ### Firebase credential configuration verified
 - The FCM v1 service-account key is assigned in Expo to the existing pilot application identifier, and Firebase accepted a validation-only request. The registered Android client config was retrieved via authenticated Firebase CLI and saved in the repository Actions configuration secret (not in Git). The pilot workflow now rejects a missing or mismatched config and checks Firebase resources and messaging service in the signed APK. No permanent signing credential was changed. A physical phone receipt and controlled release remain required.
+
+### Physical Android push acceptance — 31 December 2026
+- Candidate commit `1e17a57f0c4e8f9e5b8566e17f2fe3bff35f8579`: signed Android v2.9.0 APK workflow `52985518067` passed assembly and native smoke, including in-place upgrade from v2.8.0; quality workflow `52985527220` passed.
+- Owner registered their physical Android device. A single targeted Expo push was accepted and the provider receipt reported `ok`; the owner explicitly confirmed seeing the notification. This verifies one physical-device delivery end to end. The foreground/terminated-state matrix and notification tap navigation have not yet been independently confirmed.
+- The original candidate placed the device controls on Change password. The follow-up moves them into Notifications and retains explicit enable/disable consent; local TypeScript and 35/35 mobile regression tests pass. The follow-up still requires CI/build/smoke verification.
+- This is not approval to activate automatic production dispatch or deploy database migrations. Regional write isolation, offline device acceptance, production migration validation, authenticated dispatch scheduling and the external report-email provider remain separate gates. Public release is not yet published.
