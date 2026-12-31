@@ -77,7 +77,12 @@ jobs:
           sleep 20
       - name: Install and verify APK opens
         run: |
-          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.8.0'" apk/apk-info.txt; then
+          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.9.0'" apk/apk-info.txt; then
+            curl --fail --location --retry 3 -o /tmp/cyient-v280.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.8.0/CYIENT-Connect.apk"
+            adb install /tmp/cyient-v280.apk
+            adb install -r apk/CYIENT-Connect-Pilot.apk
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.9.0'
+          elif grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.8.0'" apk/apk-info.txt; then
             curl --fail --location --retry 3 -o /tmp/cyient-v270.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.7.0/CYIENT-Connect.apk"
             adb install /tmp/cyient-v270.apk
             adb install -r apk/CYIENT-Connect-Pilot.apk

@@ -3,7 +3,7 @@
     "name": "CYIENT Connect",
     "slug": "cyient-connect",
     "scheme": "cyientconnect",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./icon.png",
@@ -17,7 +17,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#078e8e"
       },
-      "versionCode": 11,
+      "versionCode": 12,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]

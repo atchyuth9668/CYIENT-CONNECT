@@ -17,9 +17,9 @@ export function completeResolution(queue:ResolutionJob[],issueId:string){return 
 
 // Testable synchronization state machine. Every upload checkpoint and the final
 // acknowledgement must reach durable storage before continuing.
-export async function drainResolutions(initial:ResolutionJob[],io:{assertAccount:()=>Promise<void>;isReady?:(job:ResolutionJob)=>Promise<boolean>;upload:(job:ResolutionJob,file:ResolutionAttachment)=>Promise<string>;send:(job:ResolutionJob,paths:string[])=>Promise<{success:boolean;error?:string}>;persist:(queue:ResolutionJob[])=>Promise<void>;cleanup:(file:ResolutionAttachment)=>Promise<void>}){
+export async function drainResolutions(initial:ResolutionJob[],io:{assertAccount:()=>Promise<void>;isReady?:(job:ResolutionJob)=>Promise<boolean>;upload:(job:ResolutionJob,file:ResolutionAttachment)=>Promise<string>;send:(job:ResolutionJob,paths:string[])=>Promise<{success:boolean;error?:string}>;persist:(queue:ResolutionJob[])=>Promise<void>;cleanup:(file:ResolutionAttachment)=>Promise<void>},max=20){
  let queue=initial,synced=0
- for(const seed of [...queue]){
+ for(const seed of [...queue].slice(0,max)){
   try{
    if(io.isReady&&!await io.isReady(seed))continue
    await io.assertAccount()

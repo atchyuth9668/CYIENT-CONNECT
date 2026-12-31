@@ -12,6 +12,8 @@ import * as SecureStore from 'expo-secure-store'
 import * as Location from 'expo-location'
 import * as Crypto from 'expo-crypto'
 import * as Notifications from 'expo-notifications'
+import * as BackgroundTask from 'expo-background-task'
+import * as TaskManager from 'expo-task-manager'
 import {AdminDirectoryScreen,AdminRecords} from './Admin'
 import {saveReport,type ReportInput} from './reports'
 import {UpdateScreen} from './Updates'
@@ -21,6 +23,8 @@ import {RosterScreen} from './Roster'
 import {accountDetails,saveAccountDetails,createRosterSource} from './roster'
 import {saveDraft,readDraft,clearDraft} from './drafts'
 import {sessionPayload,canRestoreSession} from './sessionSync'
+import {readSessionOutbox,enqueueSession,syncSessionOutbox} from './sessionOutbox'
+import {SESSION_QUEUE_LIMIT,type SessionJob} from './sessionOutboxCore'
 import {Scorecards} from './Scorecards'
 import {Approvals} from './Approvals'
 import {Inventory} from './Inventory'
@@ -53,13 +57,31 @@ async function request<T>(action:string,params:Record<string,string>={},body?:un
   return data as T
  }catch(e){if(controller.signal.aborted||e instanceof TypeError)throw new Error(body?'Connection interrupted. Check the record before retrying.':'Unable to connect. Check your internet connection.');throw e}finally{clearTimeout(timeout)}
 }
+const SYNC_TASK='cyient.pending-work'
+async function confirmAccount(userId:string){const {data:{session}}=await db.auth.getSession();if(session?.user.id!==userId)throw new Error('Sign in with the original account.')}
+async function syncSessionJobs(owner:string,authUser:string,max?:number){return syncSessionOutbox(owner,authUser,()=>confirmAccount(authUser),job=>request<{success:boolean;id?:string;error?:string}>('save_session',{},job.payload,false,authUser),max)}
+async function syncIssueJobs(owner:string,authUser:string,max?:number){return syncResolutions(owner,authUser,db,(job,photos)=>job.report?request<{success:boolean;error?:string}>('report_issue',{}, {action:'report_issue',schoolId:job.schoolId,category:job.report.category,description:job.report.description,photos,requestId:job.issueId},false,authUser):request<{success:boolean;error?:string}>('transition_issue',{}, {action:'transition_issue',issueId:job.issueId,status:'resolved',photos},false,authUser),max)}
+// The OS chooses when to run this task. It is not a guaranteed timer. No GPS
+// punches, new session starts, or credential bypass are permitted headlessly.
+TaskManager.defineTask(SYNC_TASK,async()=>{
+ try{
+  if(!ready||AppState.currentState==='active')return BackgroundTask.BackgroundTaskResult.Success
+  const {data:{session}}=await db.auth.getSession();if(!session)return BackgroundTask.BackgroundTaskResult.Success
+  const authUser=session.user.id,profile=await request<Profile>('profile',{},undefined,false,authUser)
+  if(profile.role==='trainer')await syncSessionJobs(profile.id,authUser,2)
+  if(['trainer','admin','service_provider'].includes(profile.role))await syncIssueJobs(profile.id,authUser,2)
+  return BackgroundTask.BackgroundTaskResult.Success
+ }catch{return BackgroundTask.BackgroundTaskResult.Failed}
+})
+async function setBackgroundSync(enabled:boolean){if(Platform.OS==='web')return;const registered=await TaskManager.isTaskRegisteredAsync(SYNC_TASK);if(enabled&&!registered&&await BackgroundTask.getStatusAsync()===BackgroundTask.BackgroundTaskStatus.Available)await BackgroundTask.registerTaskAsync(SYNC_TASK,{minimumInterval:15});else if(!enabled&&registered)await BackgroundTask.unregisterTaskAsync(SYNC_TASK)}
 const adminRequest=<T,>(action:string,params?:Record<string,string>,body?:unknown)=>request<T>(action,params,body,true)
 async function downloadReport(input:ReportInput){const {data:{session}}=await db.auth.getSession();if(!session)throw new Error('Sign in first.');return saveReport(apiUrl,session.access_token,input)}
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wrong.'
 export default function App(){return <SafeAreaProvider><DesignProvider><Workspace/></DesignProvider></SafeAreaProvider>}
 function Workspace(){
  const {c}=useDesign()
- const resolutionSync=useRef(false),profileAuth=useRef<string|null>(null)
+ const resolutionSync=useRef(false),profileAuth=useRef<string|null>(null),sessionSyncing=useRef(false)
+ const [queuedSessions,setQueuedSessions]=useState<SessionJob[]>([])
  const history=useRef<Route[]>([]),pendingLink=useRef<string|null>(null)
  const [linkRevision,bumpLink]=useState(0)
  const contentScroll=useRef<React.ComponentRef<typeof ScrollView>>(null)
@@ -80,7 +102,7 @@ function Workspace(){
  const notify=(message:string,tone:'success'|'danger'|'warning'='success')=>{setNotice(message);setNoticeTone(tone)}
  useEffect(()=>{void db.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)}).catch(()=>{notify('Could not restore your session. Sign in again.','danger');setLoading(false)});const {data:{subscription}}=db.auth.onAuthStateChange((_event,s)=>{setSession(s)});if(AppState.currentState==='active')db.auth.startAutoRefresh();const state=AppState.addEventListener('change',s=>{if(s==='active')db.auth.startAutoRefresh();else db.auth.stopAutoRefresh()});return()=>{subscription.unsubscribe();state.remove();db.auth.stopAutoRefresh()}},[])
  async function run(work:()=>Promise<void>){setBusy(true);setNotice('');try{await work()}catch(e){notify(errorMessage(e),'danger')}finally{setBusy(false)}}
- useEffect(()=>{let live=true;async function load(){profileAuth.current=null;setProfile(null);setAuthMode(null);setDraft(null);setAttendance(null);setOverview(null);setClasses([]);history.current=[];setRoute('Home');if(!session)return;try{const {data,error}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(error)throw error;if(data.nextLevel==='aal2'&&data.currentLevel!=='aal2'){const {data:f,error:e}=await db.auth.mfa.listFactors();if(e)throw e;const factor=f.totp.find(x=>x.status==='verified');if(!factor)throw new Error('Complete verification in the web app.');if(live){setFactorId(factor.id);setAuthMode('mfa')}return}const {data:{user},error:u}=await db.auth.getUser();if(u)throw u;if(user?.app_metadata.cyient_must_change_password===true){if(live)setAuthMode('password');return}const p=await request<Profile>('profile',{},undefined,false,session.user.id);if(live){profileAuth.current=session.user.id;setProfile(p)}}catch(e){if(live)notify(errorMessage(e),'danger')}}void load();return()=>{live=false}},[session?.user.id,authRevision])
+ useEffect(()=>{let live=true;async function load(){profileAuth.current=null;setProfile(null);setAuthMode(null);setDraft(null);setQueuedSessions([]);setAttendance(null);setOverview(null);setClasses([]);history.current=[];setRoute('Home');if(!session)return;try{const {data,error}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(error)throw error;if(data.nextLevel==='aal2'&&data.currentLevel!=='aal2'){const {data:f,error:e}=await db.auth.mfa.listFactors();if(e)throw e;const factor=f.totp.find(x=>x.status==='verified');if(!factor)throw new Error('Complete verification in the web app.');if(live){setFactorId(factor.id);setAuthMode('mfa')}return}const {data:{user},error:u}=await db.auth.getUser();if(u)throw u;if(user?.app_metadata.cyient_must_change_password===true){if(live)setAuthMode('password');return}const p=await request<Profile>('profile',{},undefined,false,session.user.id);if(live){profileAuth.current=session.user.id;setProfile(p)}}catch(e){if(live)notify(errorMessage(e),'danger')}}void load();return()=>{live=false}},[session?.user.id,authRevision])
  useEffect(()=>{
   if(!profile||!session||profileAuth.current!==session.user.id||!['admin','service_provider','trainer'].includes(profile.role)||route==='Issues')return
   const owner=profile.id,authUser=session.user.id;let active=true
@@ -88,6 +110,9 @@ function Workspace(){
   void retry();const subscription=AppState.addEventListener('change',state=>{if(state==='active')void retry()});const timer=setInterval(()=>void retry(),30000)
   return()=>{active=false;subscription.remove();clearInterval(timer)}
  },[profile?.id,session?.user.id,route])
+ useEffect(()=>{void setBackgroundSync(!!profile&&!!session&&profileAuth.current===session.user.id&&['trainer','admin','service_provider'].includes(profile.role)).catch(()=>{})},[profile?.id,session?.user.id])
+ async function retrySessions(){if(!profile||profile.role!=='trainer'||!session||profileAuth.current!==session.user.id||sessionSyncing.current)return;const owner=profile.id,authUser=session.user.id;sessionSyncing.current=true;try{const result=await syncSessionJobs(owner,authUser);if(profileAuth.current===authUser){setQueuedSessions(result.queue);if(result.synced){notify(result.synced+' session(s) synchronized.');setRouteRefresh(n=>n+1);void request<Overview>('overview',{},undefined,false,authUser).then(setOverview).catch(()=>{})}}}catch(e){if(profileAuth.current===authUser)notify(errorMessage(e),'warning')}finally{sessionSyncing.current=false}}
+ useEffect(()=>{if(profile?.role!=='trainer'||!session||profileAuth.current!==session.user.id)return;let live=true;const owner=profile.id,authUser=session.user.id;void readSessionOutbox(owner,authUser).then(async queue=>{if(!live)return;const saved=await readDraft<Draft>(owner);if(saved&&queue.some(x=>x.payload.input.id===saved.id)){await eraseCheckpoint(owner);if(live){finishedDrafts.current.add(saved.id);activeDraft.current=null;setDraft(current=>current?.id===saved.id?null:current)}}if(live){setQueuedSessions(queue);void retrySessions()}}).catch(e=>{if(live)notify(errorMessage(e),'warning')});const sub=AppState.addEventListener('change',state=>{if(state==='active')void retrySessions()});const timer=setInterval(()=>{if(AppState.currentState==='active')void retrySessions()},30000);return()=>{live=false;sub.remove();clearInterval(timer)}},[profile?.id,session?.user.id])
  async function loadAttendance(){const data=await request<Attendance>('attendance');const current=data.day.slice(0,7),months=[...new Set([current,monthShift(current,-1)])];const results=await Promise.allSettled(months.map(month=>request<AttendancePolicyMonth>('regularizations',{month})));const loaded=results.flatMap((r,i)=>r.status==='fulfilled'?[{month:months[i],data:r.value}]:[]);setAttendance({...data,policyMonths:loaded.map(x=>x.month),policyRows:loaded.flatMap(x=>x.data.rows),policyStart:loaded[0]?.data.policy_start});if(!loaded.some(x=>x.month===current))notify('Attendance statuses could not be loaded. Refresh to retry.','warning')}
  async function loadAttendanceMonth(month:string){if(attendance?.policyMonths?.includes(month))return;try{const data=await request<AttendancePolicyMonth>('regularizations',{month});setAttendance(a=>a?{...a,policyMonths:[...new Set([...(a.policyMonths||[]),month])],policyRows:[...(a.policyRows||[]).filter(r=>!r.attendance_date.startsWith(month)),...data.rows],policyStart:data.policy_start}:a)}catch(e){notify(errorMessage(e),'warning')}}
  async function refreshPhoto(id:string){const photo=await profilePhoto(db,id).catch(()=>null);setProfile(p=>p?.id===id?{...p,photo}:p)}
@@ -119,19 +144,18 @@ function Workspace(){
  async function login(){if(busy||!email.trim()||!password)return;await run(async()=>{const {error}=await db.auth.signInWithPassword({email:email.trim().toLowerCase(),password});if(error)throw error;setPassword('')})}
  async function verify(){await run(async()=>{const {error}=await db.auth.mfa.challengeAndVerify({factorId,code});if(error)throw error;setCode('');setAuthRevision(n=>n+1)})}
  async function firstPassword(){await run(async()=>{if(newPassword.length<10||newPassword.length>72||newPassword!==confirmNewPassword)throw new Error('Use 10–72 characters and confirm your password.');const {data,error}=await db.functions.invoke('trainer-accounts',{body:{action:'change_password',password:newPassword}});if(error||!data?.success)throw new Error('Password change failed. Check your temporary credential or contact the administrator.');setNewPassword('');setConfirmNewPassword('');await finishLogout('Password changed. Sign in again.')})}
- async function finishLogout(message:string){if(profile)await disableDevice(db,request,profile).catch(()=>{});const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;setSession(null);setProfile(null);setPassword('');setRecovery(false);notify(message)}
+ async function finishLogout(message:string){await setBackgroundSync(false).catch(()=>{});if(profile)await disableDevice(db,request,profile).catch(()=>{});const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;setSession(null);setProfile(null);setPassword('');setRecovery(false);notify(message)}
  function signOut(){if(sessionAction.current){notify('Wait for synchronization to finish.','warning');return}if(draft&&!draft.pendingSync){Alert.alert('Session in progress','Save or cancel the session before logging out.');return}Alert.alert('Log out?','You can sign in again with your work account.',[{text:'Cancel',style:'cancel'},{text:'Log out',style:'destructive',onPress:()=>void run(()=>finishLogout('Logged out successfully.'))}])}
  async function punch(){await run(async()=>{if(!attendance?.school)throw new Error('No school assigned.');if(attendance.record?.check_out_time)return;const action=attendance.record?.check_in_time?'clock_out':'clock_in';const permission=await Location.requestForegroundPermissionsAsync();if(!permission.granted)throw new Error('Location permission is required. Enable it in your phone settings.');const p=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});const {latitude,longitude,accuracy}=p.coords;if(accuracy===null)throw new Error('GPS accuracy unavailable. Try again.');const result=await request<{success:boolean;code?:string;error?:string}>(action,{}, {action,schoolId:attendance.school.id,position:{latitude,longitude,accuracy,capturedAt:p.timestamp,mocked:p.mocked||false}});if(!result.success)throw new Error(result.error||(({outside_region:'You are outside the school region. Move within the school premises and try again.',inaccurate_location:'GPS accuracy is too low. Move to an open area and try again.',unconfirmed:'Attendance was not confirmed. Refresh before retrying.'} as Record<string,string>)[result.code||'']||'Attendance was not recorded.'));await loadAttendance();notify(action==='clock_in'?'Checked in successfully.':'Checked out successfully.')})}
- async function startSession(classId:string){if(!profile?.schoolId||busy||sessionAction.current)return;sessionAction.current=true;const schoolId=profile.schoolId;try{await run(async()=>{const existing=await readDraft<Draft>(profile.id);if(existing&&!finishedDrafts.current.has(existing.id)){if(existing.schoolId===schoolId){setDraft(existing);notify('Previous session restored.','warning');return}throw new Error('An unsynchronized session belongs to a previous school. Contact your administrator before starting a new session.')}const roster=await request<Student[]>('roster',{schoolId,classId});if(!roster.length)throw new Error('Add students in Classes & students before starting a session.');const id=Crypto.randomUUID();const result=await request<{success:boolean;error?:string;date:string}>('begin_session',{}, {action:'begin_session',schoolId,id});if(!result.success)throw new Error(result.error);const created:Draft={id,schoolId,classId,date:result.date,duration:'',topic:'',remarks:'',roster,marks:{}};setDraft(created);await checkpoint(profile.id,created)})}finally{sessionAction.current=false}}
+ async function startSession(classId:string){if(!profile?.schoolId||busy||sessionAction.current)return;sessionAction.current=true;const schoolId=profile.schoolId;try{await run(async()=>{if(!session)throw new Error('Sign in again.');if((await readSessionOutbox(profile.id,session.user.id)).length>=SESSION_QUEUE_LIMIT)throw new Error('Synchronize pending sessions before starting another.');const existing=await readDraft<Draft>(profile.id);if(existing&&!finishedDrafts.current.has(existing.id)){if(existing.schoolId===schoolId){setDraft(existing);notify('Previous session restored.','warning');return}throw new Error('An unsynchronized session belongs to a previous school. Contact your administrator before starting a new session.')}const roster=await request<Student[]>('roster',{schoolId,classId});if(!roster.length)throw new Error('Add students in Classes & students before starting a session.');const id=Crypto.randomUUID();const result=await request<{success:boolean;error?:string;date:string}>('begin_session',{}, {action:'begin_session',schoolId,id});if(!result.success)throw new Error(result.error);const created:Draft={id,schoolId,classId,date:result.date,duration:'',topic:'',remarks:'',roster,marks:{}};setDraft(created);await checkpoint(profile.id,created)})}finally{sessionAction.current=false}}
  async function save(){if(!draft||!profile||sessionAction.current||!session)return;sessionAction.current=true;const d=draft,user=profile.id,authUser=session.user.id;try{await run(async()=>{
-  const payload=sessionPayload(d)
-  const pending={...d,pendingSync:true}
-  await checkpoint(user,pending)
-  activeDraft.current=pending;setDraft(pending)
-  try{const result=await request<{success:boolean;id?:string;error?:string}>('save_session',{},payload,false,authUser);if(!result.success||result.id!==d.id)throw new Error(result.error||'Server confirmation unavailable.')}
-  catch(e){notify('Session retained securely. '+errorMessage(e)+' Retry synchronization.','warning');return}
-  finishedDrafts.current.add(d.id);activeDraft.current=null;setDraft(null);const cleared=await eraseCheckpoint(user).then(()=>true).catch(()=>false)
-  setOverview(await request<Overview>('overview').catch(()=>null));setRouteRefresh(r=>r+1);notify(cleared?'Session synchronized.':'Session synchronized; local cleanup will be retried.',cleared?'success':'warning')
+  const payload=sessionPayload(d),pending={...d,pendingSync:true}
+  await checkpoint(user,pending);activeDraft.current=pending;setDraft(pending)
+  const queue=await enqueueSession(user,authUser,{payload,queuedAt:new Date().toISOString()});setQueuedSessions(queue)
+  // The worker skips jobs whose active edit checkpoint remains. Only clear it
+  // after durable enqueue; a crash between writes is reconciled on next login.
+  await eraseCheckpoint(user);finishedDrafts.current.add(d.id);activeDraft.current=null;setDraft(null)
+  notify('Session queued securely.','warning');void retrySessions()
  })}finally{sessionAction.current=false}}
  useEffect(()=>{if(!draft?.pendingSync||!profile)return;const sub=AppState.addEventListener('change',state=>{if(state==='active'&&!sessionAction.current)void save()});return()=>sub.remove()},[draft,profile?.id,session?.user.id])
 
@@ -145,6 +169,7 @@ function Workspace(){
  {route==='Home'&&availableUpdate&&dismissedUpdate!==availableUpdate.version&&<Card><Row><Icon name="update"/><Text weight="600" style={{flex:1}}>Update {availableUpdate.version} available</Text></Row><Button label="View update" icon="download" secondary onPress={()=>navigate('Updates')}/><Button label="Later" variant="text" compact onPress={()=>setDismissedUpdate(availableUpdate.version)}/></Card>}
  {route==='Home'&&<Dashboard profile={profile} overview={overview} attendance={attendance} busy={busy} punch={()=>void punch()} navigate={navigate} oversight={oversight?<MobileSummary key={routeRefresh} request={request} compact/>:undefined}/>}
  {route==='Attendance'&&<AttendanceScreen attendance={attendance} busy={busy} punch={()=>void punch()} navigate={navigate} loadMonth={month=>void loadAttendanceMonth(month)}/>}
+ {profile.role==='trainer'&&queuedSessions.length>0&&(route==='Sessions'||route==='Home')&&<Card><Text variant="h3">Pending sessions ({queuedSessions.length})</Text>{queuedSessions.map(job=><Stack key={job.payload.input.id} gap={4}><Text>{job.payload.input.topic} · {job.payload.input.date}</Text>{job.lastError&&<Text variant="small" color={c.muted}>{job.lastError}</Text>}</Stack>)}<Button label="Retry pending sessions" icon="refresh" secondary onPress={()=>void retrySessions()}/></Card>}
  {draft?.pendingSync&&route!=='Sessions'&&<Card><Notice message="Session awaiting synchronization." tone="warning"/><Button label="View pending session" icon="refresh" onPress={()=>navigate('Sessions')} secondary/></Card>}
  {route==='Sessions'&&profile.role==='trainer'&&<SessionScreen classes={classes} draft={draft} busy={busy} onStart={id=>void startSession(id)} onManage={()=>navigate('Roster')} setDraft={setDraft} onSave={()=>void save()} onLocal={()=>void run(async()=>{if(profile&&draft){await checkpoint(profile.id,draft);notify('Draft saved on this device. Not yet submitted.','warning')}})} onCancel={()=>Alert.alert('Cancel session?','Unsaved marks will be lost.',[{text:'Keep editing'},{text:'Cancel session',style:'destructive',onPress:()=>void cancel()}])}/>}
  {route==='Issues'&&session&&profileAuth.current===session.user.id&&<MobileIssues key={profile.id} profile={profile} db={db} authUser={session.user.id} request={(action,params,body)=>request(action,params,body,false,session.user.id)}/>}
