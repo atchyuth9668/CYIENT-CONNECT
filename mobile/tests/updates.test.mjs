@@ -58,3 +58,10 @@ test('2.6.0 users can update to 2.6.1 with the exact official download',()=>{
  const tag='android-v2.6.1',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
  assert.equal(releaseFromGitHub({tag_name:tag,draft:false,prerelease:false,assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]},'2.6.0').url,url)
 })
+
+test('private 2.9.0 pilot is offered the newer official 2.9.1 signed update',()=>{
+ const tag='android-v2.9.1',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
+ const release={tag_name:tag,draft:false,prerelease:false,assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]}
+ assert.equal(releaseFromGitHub(release,'2.9.0').version,'2.9.1')
+ assert.equal(releaseFromGitHub(release,'2.9.1'),null)
+})
