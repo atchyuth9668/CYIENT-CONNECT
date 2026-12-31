@@ -3,15 +3,15 @@ import { z } from 'zod'
 import { withMobileAuth, getAuthenticatedStaff, StaffAccessError } from '@/lib/server-supabase'
 import { checkInTrainer, checkOutTrainer, getTrainerAttendanceWorkspace } from '@/actions/attendance'
 import { getIssueReports, getIssueSchools,submitIssueReport,updateIssueStatus } from '@/actions/issues'
-import { getSessionSchools, getSessionRoster, getRoboticsSessions, beginRoboticsSession, saveRoboticsSession, cancelRoboticsSessionStart } from '@/actions/robotics-sessions'
+import { getSessionSchools, getSessionRoster, getRoboticsSessions, getRoboticsSessionDetail, beginRoboticsSession, saveRoboticsSession, cancelRoboticsSessionStart } from '@/actions/robotics-sessions'
 import { getOverviewData } from '@/actions/overview'
 import { submitLeaveRequest,approveLeaveRequest } from '@/actions/leave'
 import { istToday } from '@/lib/student-analytics'
 import {getAttendanceMonth,submitRegularization,reviewRegularization} from '@/actions/attendance-policy'
-import {getInbox,markInboxRead,getAssets,getAssessments,getOperationsClasses,getOperationsStudents,recordAssessment,setPushDevice} from '@/actions/operations'
-import {assessmentInput} from '@/lib/operations'
-import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots,getOversightAccounts,getOversightSchools,saveOversightAccount,resetOversightLogin} from '@/actions/expansion'
-import {isOversight,advanceInput,oversightInput} from '@/lib/expansion'
+import {getInbox,markInboxRead,getAssets,getAssessments,getOperationsClasses,getOperationsStudents,recordAssessment,setPushDevice,getAssetHistory,saveAsset,importRoster,promoteRoster,getPromotionHistory,getTriageProviders,saveTriage} from '@/actions/operations'
+import {assessmentInput,assetInput,importInput,promotionInput,triageInput,parseRosterCsv} from '@/lib/operations'
+import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots,getOversightAccounts,getOversightSchools,saveOversightAccount,resetOversightLogin,saveCurriculum} from '@/actions/expansion'
+import {isOversight,advanceInput,oversightInput,curriculumInput} from '@/lib/expansion'
 import { buildWorkQueue } from '@/lib/work-queue'
 
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
@@ -20,6 +20,12 @@ const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const page=z.coerce.number().int().min(0).max(100000)
 const position=z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180),accuracy:z.number().nonnegative(),capturedAt:z.number(),mocked:z.boolean().optional()})
 const mutation=z.discriminatedUnion('action',[
+ z.object({action:z.literal('save_asset'),input:assetInput}),
+ z.object({action:z.literal('save_curriculum'),input:curriculumInput}),
+ z.object({action:z.literal('preview_roster'),csv:z.string().max(150000)}),
+ z.object({action:z.literal('import_roster'),input:importInput}),
+ z.object({action:z.literal('promote_roster'),input:promotionInput}),
+ z.object({action:z.literal('save_triage'),input:triageInput}),
  z.object({action:z.literal('save_oversight'),input:oversightInput}),
  z.object({action:z.literal('reset_oversight'),id}),
  z.object({action:z.literal('advance_curriculum'),input:advanceInput}),
@@ -49,7 +55,7 @@ export async function GET(req:NextRequest){return authorized(req,async()=>{
  switch(action){
   case 'oversight_accounts':return {accounts:await getOversightAccounts(),schools:await getOversightSchools()}
   case 'asset_qr':return findAssetByQr(param('label'))
- case 'curriculum':return getCurriculum(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0))
+ case 'curriculum':return getCurriculum(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0),param('archived')==='true')
  case 'curriculum_sessions':return curriculumSessions(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0))
  case 'school_summary':return getSchoolSummaries(param('from'),param('to'))
  case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
@@ -64,12 +70,20 @@ export async function GET(req:NextRequest){return authorized(req,async()=>{
   }
   case 'session_schools':return getSessionSchools()
   case 'roster':return getSessionRoster(id.parse(param('schoolId')),id.parse(param('classId')))
-  case 'sessions':return getRoboticsSessions(param('schoolId')?id.parse(param('schoolId')):'',param('classId')?id.parse(param('classId')):'',page.parse(param('page')||0),undefined,profile.role==='trainer'?{trainerId:profile.id}:undefined)
+  case 'session_detail':{
+   const detail=await getRoboticsSessionDetail(id.parse(param('schoolId')),id.parse(param('sessionId')))
+   if(profile.role==='trainer'&&detail.session.trainer_id!==profile.id)throw new StaffAccessError('Session access required.',403)
+   return detail
+  }
+  case 'sessions':return getRoboticsSessions(param('schoolId')?id.parse(param('schoolId')):'',param('classId')?id.parse(param('classId')):'',page.parse(param('page')||0),undefined,{...(profile.role==='trainer'?{trainerId:profile.id}:{}),from:param('from')||undefined,to:param('to')||undefined})
   case 'issues':return getIssueReports(param('schoolId')?id.parse(param('schoolId')):undefined,undefined,page.parse(param('page')||0))
   case 'leave':{if(profile.role==='service_provider')throw new StaffAccessError('Leave access required.',403);const {data,error,count}=await supabase.from('leave_requests').select('id,start_date,end_date,reason,status,school:schools(name),trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name)',{count:'exact'}).is('deleted_at',null).order('created_at',{ascending:false}).order('id').range(page.parse(param('page')||0)*50,page.parse(param('page')||0)*50+49);if(error)throw error;return {rows:data,count:count||0,pageSize:50}}
   case 'regularizations':return getAttendanceMonth(param('month')||istToday().slice(0,7),param('schoolId'))
   case 'inbox':return getInbox(page.parse(param('page')||0))
-  case 'inventory':return getAssets(id.parse(param('schoolId')),page.parse(param('page')||0))
+  case 'inventory':return getAssets(id.parse(param('schoolId')),page.parse(param('page')||0),param('archived')==='true',z.string().max(80).parse(param('search')))
+  case 'asset_history':return getAssetHistory(id.parse(param('schoolId')),id.parse(param('assetId')))
+  case 'promotion_history':{if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403);return getPromotionHistory(id.parse(param('schoolId')),page.parse(param('page')||0))}
+  case 'triage_providers':return getTriageProviders()
   case 'assessments':return getAssessments(id.parse(param('schoolId')),param('classId'),page.parse(param('page')||0))
   case 'operation_classes':return getOperationsClasses(id.parse(param('schoolId')))
   case 'operation_students':return getOperationsStudents(id.parse(param('schoolId')),id.parse(param('classId')))
@@ -88,8 +102,15 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
  try{input=JSON.parse(raw)}catch{throw new z.ZodError([])}
  const body=mutation.parse(input)
  const {profile}=await getAuthenticatedStaff(true)
+ if(['save_asset','save_curriculum','preview_roster','import_roster','promote_roster','save_triage','save_oversight','reset_oversight'].includes(body.action)&&profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
  if(isOversight(profile.role)&&!['mark_inbox','push_device'].includes(body.action))throw new StaffAccessError('Oversight access only.',403)
  switch(body.action){
+  case 'save_asset':return saveAsset(body.input)
+  case 'save_curriculum':return saveCurriculum(body.input)
+  case 'preview_roster':{if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403);try{return {success:true,data:parseRosterCsv(body.csv)}}catch(e){return {success:false,error:e instanceof Error?e.message:'Invalid CSV.'}}}
+  case 'import_roster':return importRoster(body.input)
+  case 'promote_roster':return promoteRoster(body.input)
+  case 'save_triage':return saveTriage(body.input)
   case 'save_oversight':return saveOversightAccount(body.input)
   case 'reset_oversight':return resetOversightLogin(body.id)
   case 'advance_curriculum':return advanceCurriculum(body.input)

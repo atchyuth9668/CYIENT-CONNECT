@@ -19,6 +19,8 @@ import {ProfileScreen,RecoveryScreen} from './Account'
 import {RosterScreen} from './Roster'
 import {accountDetails,saveAccountDetails,createRosterSource} from './roster'
 import {saveDraft,readDraft,clearDraft} from './drafts'
+import {Inventory} from './Inventory'
+import {Progression} from './Progression'
 import {SchoolAccess} from './SchoolAccess'
 import {SessionHistory} from './SessionHistory'
 import {MobileSummary} from './Expansion'
@@ -118,7 +120,9 @@ function Workspace(){
  {route==='Attendance'&&<AttendanceScreen attendance={attendance} busy={busy} punch={()=>void punch()} navigate={navigate} loadMonth={month=>void loadAttendanceMonth(month)}/>}
  {route==='Sessions'&&profile.role==='trainer'&&<SessionScreen classes={classes} draft={draft} busy={busy} onStart={id=>void startSession(id)} onManage={()=>navigate('Roster')} setDraft={setDraft} onSave={()=>void save()} onLocal={()=>void run(async()=>{if(profile&&draft){await checkpoint(profile.id,draft);notify('Draft saved on this device. Not yet submitted.','warning')}})} onCancel={()=>Alert.alert('Cancel session?','Unsaved marks will be lost.',[{text:'Keep editing'},{text:'Cancel session',style:'destructive',onPress:()=>void cancel()}])}/>}
  {route==='Issues'&&<MobileIssues profile={profile} db={db} request={request}/>}
- {route==='Sessions'&&!draft&&<SessionHistory key={routeRefresh} request={request} schoolId={profile.schoolId} admin={profile.role==='admin'}/>}
+ {route==='Sessions'&&!draft&&<SessionHistory key={routeRefresh} request={request} schoolId={profile.schoolId} admin={profile.role==='admin'} onCorrected={()=>{void request<Overview>('overview').then(setOverview).catch(()=>{})}}/>}
+ {route==='Inventory'&&<Inventory request={request} profile={profile}/>}
+ {route==='Progression'&&profile.role==='admin'&&<Progression request={request}/>}
  {route==='SchoolAccess'&&profile.role==='admin'&&<SchoolAccess request={request}/>}
  {route==='More'&&<MoreHub profile={profile} navigate={navigate} openWebsite={()=>website()} signOut={signOut}/>}
  {route==='Settings'&&<Settings/>}
@@ -128,7 +132,7 @@ function Workspace(){
 
  {route==='Profile'&&<ProfileScreen profile={profile} email={session?.user.email||''} load={async()=>{const [details,photo]=await Promise.all([accountDetails(db,profile.id,session!.user.id),profilePhoto(db,profile.id)]);return {...details,photo}}} choosePhoto={async source=>{const ok=await chooseProfilePhoto(db,profile.id,source);if(ok)await refreshPhoto(profile.id);return ok}} removePhoto={async()=>{const ok=await removeProfilePhoto(db,profile.id);if(ok)setProfile(p=>p?.id===profile.id?{...p,photo:null}:p);return ok}} save={async input=>{const name=await saveAccountDetails(db,input);setProfile(p=>p?{...p,name}:p)}} navigate={navigate} signOut={signOut}/>}
  {route==='Roster'&&(rosterSource?<RosterScreen source={rosterSource} entitySource={entitySource} scrollTop={()=>contentScroll.current?.scrollTo({y:0,animated:true})}/>:<Empty title="No school assigned" icon="school-outline" detail="Contact your administrator."/>)}
- {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster','Updates','Trainers','Providers','AdminAttendance','AdminStudents','SchoolAccess'].includes(route)&&!(route==='Schools'&&profile.role==='admin')&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
+ {!['Home','Attendance','Sessions','Issues','More','Settings','Profile','Roster','Updates','Trainers','Providers','AdminAttendance','AdminStudents','SchoolAccess','Inventory','Progression'].includes(route)&&!(route==='Schools'&&profile.role==='admin')&&<MobileMore key={route} screen={route} profile={profile} db={db} request={request} onRecover={()=>website('/forgot-password')} onSignOut={()=>void run(()=>finishLogout('Password changed. Sign in again.'))}/>}
 
  </ScrollView><BottomNav role={profile.role} route={route} navigate={navigate}/></>}
  </KeyboardAvoidingView></SafeAreaView>
