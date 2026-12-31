@@ -1,0 +1,122 @@
+name: Android personal pilot
+on:
+  push:
+    branches: [android-pilot]
+    paths-ignore:
+      - .github/workflows/android-pilot.yml
+      - .github/workflows/android-native-smoke.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      permanent: ${{ steps.release_mode.outputs.permanent }}
+      version: ${{ steps.release_mode.outputs.version }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK dependencies
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          set -o pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/*.test.mjs
+      - name: Prepare optional Firebase client configuration
+        env:
+          FIREBASE_CLIENT_CONFIG: ${{ secrets.CYIENT_GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          if [ -n "$FIREBASE_CLIENT_CONFIG" ]; then
+            umask 077
+            file="$RUNNER_TEMP/cyient-google-services.json"
+            printf '%s' "$FIREBASE_CLIENT_CONFIG" > "$file"
+            printf 'GOOGLE_SERVICES_JSON=%s\n' "$file" >> "$GITHUB_ENV"
+          fi
+      - name: Build self-contained APK
+        env:
+          CYIENT_ANDROID_KEYSTORE_B64: ${{ secrets.CYIENT_ANDROID_KEYSTORE_B64 }}
+          CYIENT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.CYIENT_ANDROID_KEYSTORE_PASSWORD }}
+          EXPO_PUBLIC_CYIENT_EAS_UPDATES: '1'
+        run: npm run android:apk
+      - name: Decide if this is a permanent release
+        id: release_mode
+        shell: bash
+        run: |
+          if grep -qx permanent dist/signing-mode.txt; then echo 'permanent=true' >> "$GITHUB_OUTPUT"; else echo 'permanent=false' >> "$GITHUB_OUTPUT"; fi
+          node -p '"version="+require("./app.json").expo.version' >> "$GITHUB_OUTPUT"
+      - name: Verify APK signature and metadata
+        shell: bash
+        run: |
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs dist/CYIENT-Connect-Pilot.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/CYIENT-Connect-Pilot.apk | tee dist/apk-info.txt
+          grep -F "package: name='com.cyientconnect.mobile.pilot'" dist/apk-info.txt
+          unzip -l dist/CYIENT-Connect-Pilot.apk | grep -F 'assets/index.android.bundle'
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree dist/CYIENT-Connect-Pilot.apk AndroidManifest.xml > dist/manifest-info.txt
+          grep -F 'expo.modules.updates.ENABLED' dist/manifest-info.txt
+          grep -F 'https://u.expo.dev/ae07035d-8400-4a7e-a6a3-18b4dbe8a007' dist/manifest-info.txt
+          grep -F 'pilot-qa' dist/manifest-info.txt
+          sha256sum dist/CYIENT-Connect-Pilot.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYIENT-Connect-Android-Pilot
+          path: |
+            mobile/dist/CYIENT-Connect-Pilot.apk
+            mobile/dist/apk-info.txt
+            mobile/dist/manifest-info.txt
+            mobile/dist/SHA256SUMS.txt
+            mobile/dist/signing-mode.txt
+          if-no-files-found: error
+          retention-days: 14
+  native-smoke:
+    needs: assemble
+    uses: ./.github/workflows/android-native-smoke.yml
+    with:
+      run_id: ${{ github.run_id }}
+  publish-release:
+    if: github.ref == 'refs/heads/android-pilot' && needs.assemble.outputs.permanent == 'true'
+    needs: [assemble, native-smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CYIENT-Connect-Android-Pilot
+          path: release
+      - name: Publish verified Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.assemble.outputs.version }}
+        shell: bash
+        run: |
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(cat release/signing-mode.txt)" = permanent
+          tag="android-v$RELEASE_VERSION"
+          # Never replace an already published release with different bytes.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Increment version and versionCode for a new release."
+            exit 0
+          fi
+          mv release/CYIENT-Connect-Pilot.apk release/CYIENT-Connect.apk
+          sha256sum release/CYIENT-Connect.apk > release/SHA256SUMS.txt
+          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CYIENT Connect $RELEASE_VERSION" --notes "Verified Android release. Install through Android's package installer. Existing data stays on Supabase." --latest

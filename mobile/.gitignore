@@ -4,3 +4,12 @@ node_modules/
 .env.local
 android/
 ios/
+
+dist/
+
+# Local Firebase and EAS credentials must never enter the public repository.
+google-services.json
+*service-account*.json
+credentials.json
+*.jks
+*.keystore

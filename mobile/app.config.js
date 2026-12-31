@@ -3,6 +3,17 @@ module.exports = ({config}) => {
   const pilot = process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT === '1';
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || config.extra?.eas?.projectId;
   if (projectId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) throw new Error('Invalid EAS project ID');
+  const androidPackage = pilot ? 'com.cyientconnect.mobile.pilot' : config.android?.package;
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+  if (googleServicesFile) {
+    const fs = require('node:fs');
+    let firebase;
+    try { firebase = JSON.parse(fs.readFileSync(googleServicesFile, 'utf8')); }
+    catch { throw new Error('Google services configuration is missing or malformed'); }
+    if (!firebase.client?.some(client => client.client_info?.android_client_info?.package_name === androidPackage)) {
+      throw new Error('Google services configuration does not match the Android package');
+    }
+  }
   const pilotOTA = pilot && process.env.EXPO_PUBLIC_CYIENT_EAS_UPDATES === '1';
   if (pilotOTA && !projectId) throw new Error('Expo project ID is required for pilot updates');
   if (pilotOTA) {
@@ -21,7 +32,7 @@ module.exports = ({config}) => {
     android: {
       ...config.android,
       ...(pilot ? {package: 'com.cyientconnect.mobile.pilot'} : {}),
-      ...(process.env.GOOGLE_SERVICES_JSON ? {googleServicesFile: process.env.GOOGLE_SERVICES_JSON} : {}),
+      ...(googleServicesFile ? {googleServicesFile} : {}),
       allowBackup: false,
       blockedPermissions: [
         'android.permission.SYSTEM_ALERT_WINDOW',

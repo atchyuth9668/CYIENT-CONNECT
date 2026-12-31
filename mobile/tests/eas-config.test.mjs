@@ -28,3 +28,21 @@ test('Expo identity and signed pilot use the existing native package; OTA stays 
   assert.equal(profiles.cli.appVersionSource,'local')
  } finally {for(const [k,v] of Object.entries(previous)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 })
+
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+test('Firebase native config must match the actual Android app identifier',()=>{
+ const folder=mkdtempSync(join(tmpdir(),'cyient-fcm-'))
+ const path=join(folder,'google-services.json')
+ const saved={...process.env}
+ try{
+  delete process.env.EXPO_PUBLIC_CYIENT_EAS_UPDATES
+  process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT='1'
+  process.env.GOOGLE_SERVICES_JSON=path
+  writeFileSync(path,JSON.stringify({client:[{client_info:{android_client_info:{package_name:'com.cyientconnect.mobile'}}}]}))
+  assert.throws(()=>configure({config}),/does not match/)
+  writeFileSync(path,JSON.stringify({client:[{client_info:{android_client_info:{package_name:'com.cyientconnect.mobile.pilot'}}}]}))
+  assert.equal(configure({config}).android.googleServicesFile,path)
+ }finally{for(const k of ['EXPO_PUBLIC_CYIENT_EAS_UPDATES','EXPO_PUBLIC_CYIENT_ANDROID_PILOT','GOOGLE_SERVICES_JSON']){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k]}rmSync(folder,{recursive:true,force:true})}
+})
