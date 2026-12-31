@@ -175,7 +175,7 @@ function Workspace(){
  {route==='Issues'&&session&&profileAuth.current===session.user.id&&<MobileIssues key={profile.id} profile={profile} db={db} authUser={session.user.id} request={(action,params,body)=>request(action,params,body,false,session.user.id)}/>}
  {route==='Sessions'&&!draft&&<SessionHistory key={routeRefresh} request={request} schoolId={profile.schoolId} admin={profile.role==='admin'} onCorrected={()=>{void request<Overview>('overview').then(setOverview).catch(()=>{})}}/>}
  {route==='Scorecards'&&profile.role==='admin'&&<Scorecards request={request}/>}
- {route==='Approvals'&&profile.role==='admin'&&<Approvals request={request}/>}
+ {route==='Approvals'&&['admin','regional_manager'].includes(profile.role)&&<Approvals request={request}/>}
  {route==='Inventory'&&<Inventory request={request} profile={profile}/>}
  {route==='Progression'&&profile.role==='admin'&&<Progression request={request}/>}
  {route==='SchoolAccess'&&profile.role==='admin'&&<SchoolAccess request={request}/>}

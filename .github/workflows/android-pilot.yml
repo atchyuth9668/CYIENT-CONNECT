@@ -1,7 +1,7 @@
 name: Android personal pilot
 on:
   push:
-    branches: [android-pilot]
+    branches: [android-pilot, phase-2-operational-excellence]
     paths-ignore:
       - .github/workflows/android-pilot.yml
       - .github/workflows/android-native-smoke.yml
@@ -69,6 +69,7 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs dist/CYIENT-Connect-Pilot.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/CYIENT-Connect-Pilot.apk | tee dist/apk-info.txt
           grep -F "package: name='com.cyientconnect.mobile.pilot'" dist/apk-info.txt
+          if [[ "$GITHUB_REF" == "refs/heads/phase-2-operational-excellence" ]]; then test "$(cat dist/signing-mode.txt)" = permanent; fi
           unzip -l dist/CYIENT-Connect-Pilot.apk | grep -F 'assets/index.android.bundle'
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree dist/CYIENT-Connect-Pilot.apk AndroidManifest.xml > dist/manifest-info.txt
           grep -F 'expo.modules.updates.ENABLED' dist/manifest-info.txt

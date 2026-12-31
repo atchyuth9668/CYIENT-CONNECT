@@ -10,9 +10,10 @@ export type ApprovalPage={rows:ApprovalRow[];count:number;pageSize:number;counts
 const filter=z.enum(['leave','regularization','issue'])
 const PAGE=25
 export async function getApprovals(kind:ApprovalKind,page=0):Promise<ApprovalPage>{
- const {supabase,profile}=await getAuthenticatedStaff()
- if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
+ const {supabase,profile}=await getAuthenticatedStaff(true)
+ if(!['admin','regional_manager'].includes(profile.role))throw new StaffAccessError('Approval access required.',403)
  filter.parse(kind);z.number().int().min(0).max(100000).parse(page)
+ if(profile.role==='regional_manager'){const {data,error}=await supabase.rpc('regional_approval_page',{kind,page});if(error)throw new Error(error.message);return data as ApprovalPage}
  const leaves=()=>supabase.from('leave_requests').select('id,start_date,end_date,reason,created_at,school:schools(name),trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name)',{count:'exact'}).eq('status','pending').is('deleted_at',null)
  const regs=()=>supabase.from('attendance_regularizations').select('id,attendance_date,category,reason,submitted_at,requested_in,requested_out,proof_path,school:schools(name),trainer:staff_profiles!attendance_regularizations_trainer_id_fkey(full_name)',{count:'exact'}).eq('status','pending')
  const issues=()=>supabase.from('issue_reports').select('id,category,description,created_at,before_photo_urls,after_photo_urls,school:schools(name),trainer:staff_profiles!issue_reports_trainer_id_fkey(full_name)',{count:'exact'}).eq('status','pending_admin_approval').is('deleted_at',null)
@@ -31,17 +32,18 @@ export async function getApprovals(kind:ApprovalKind,page=0):Promise<ApprovalPag
  return {rows,count:result.count||0,pageSize:PAGE,counts}
 }
 export async function decideApproval(kind:ApprovalKind,id:string,approve:boolean,note:string){
- const {profile}=await getAuthenticatedStaff()
- if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
+ const {profile,supabase}=await getAuthenticatedStaff(true)
+ if(!['admin','regional_manager'].includes(profile.role))throw new StaffAccessError('Approval access required.',403)
  filter.parse(kind);z.string().uuid().parse(id);z.boolean().parse(approve);z.string().max(1000).parse(note)
  if(!approve&&!note.trim())return {success:false,error:'Enter a rejection reason.'}
+ if(profile.role==='regional_manager'){const {data,error}=await supabase.rpc('regional_decide_approval',{kind,request_id:id,approve,note:note.trim()});return error||data!==id?{success:false,error:error?.message||'Decision could not be recorded.'}:{success:true}}
  return kind==='leave'?approveLeaveRequest(id,'',!approve,note.trim()):kind==='regularization'?reviewRegularization(id,approve,note.trim()):updateIssueStatus(id,approve?'approved':'rejected','','','approval',undefined,note.trim())
 }
 export async function getApprovalProof(id:string){
- const {supabase,profile}=await getAuthenticatedStaff()
- if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
+ const {supabase,profile}=await getAuthenticatedStaff(true)
+ if(!['admin','regional_manager'].includes(profile.role))throw new StaffAccessError('Approval access required.',403)
  z.string().uuid().parse(id)
- const {data,error}=await supabase.from('attendance_regularizations').select('proof_path').eq('id',id).maybeSingle()
+ const {data,error}=profile.role==='regional_manager'?await supabase.rpc('regional_approval_proof',{kind:'regularization',request_id:id,idx:0}).then(r=>({data:{proof_path:r.data},error:r.error})):await supabase.from('attendance_regularizations').select('proof_path').eq('id',id).maybeSingle()
  if(error||!data?.proof_path)throw new Error('Proof unavailable.')
  const signed=await supabase.storage.from('attendance-proof').createSignedUrl(data.proof_path,60)
  if(signed.error||!signed.data)throw new Error('Proof unavailable.')
@@ -49,12 +51,11 @@ export async function getApprovalProof(id:string){
 }
 
 export async function getIssueApprovalProof(id:string,index:number){
- const {supabase,profile}=await getAuthenticatedStaff()
- if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
+ const {supabase,profile}=await getAuthenticatedStaff(true)
+ if(!['admin','regional_manager'].includes(profile.role))throw new StaffAccessError('Approval access required.',403)
  z.string().uuid().parse(id);z.number().int().min(0).max(9).parse(index)
- const {data,error}=await supabase.from('issue_reports').select('before_photo_urls,after_photo_urls').eq('id',id).eq('status','pending_admin_approval').is('deleted_at',null).maybeSingle()
- if(error||!data)throw new Error('Issue evidence unavailable.')
- const path=[...(data.before_photo_urls||[]),...(data.after_photo_urls||[])][index]
+ let path:string|undefined
+ if(profile.role==='regional_manager'){const {data,error}=await supabase.rpc('regional_approval_proof',{kind:'issue',request_id:id,idx:index});if(!error&&typeof data==='string')path=data}else{const {data,error}=await supabase.from('issue_reports').select('before_photo_urls,after_photo_urls').eq('id',id).eq('status','pending_admin_approval').is('deleted_at',null).maybeSingle();if(!error&&data)path=[...(data.before_photo_urls||[]),...(data.after_photo_urls||[])][index]}
  if(!path)throw new Error('Issue evidence unavailable.')
  const signed=await supabase.storage.from('issue-photos').createSignedUrl(path,60)
  if(signed.error||!signed.data)throw new Error('Issue evidence unavailable.')

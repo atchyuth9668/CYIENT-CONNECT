@@ -12,7 +12,7 @@ import { istToday } from '@/lib/student-analytics'
 import {getAttendanceMonth,submitRegularization,reviewRegularization} from '@/actions/attendance-policy'
 import {getInbox,markInboxRead,getAssets,getAssessments,getOperationsClasses,getOperationsStudents,recordAssessment,setPushDevice,getAssetHistory,saveAsset,importRoster,promoteRoster,getPromotionHistory,getTriageProviders,saveTriage} from '@/actions/operations'
 import {assessmentInput,assetInput,importInput,promotionInput,triageInput,parseRosterCsv} from '@/lib/operations'
-import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots,getOversightAccounts,getOversightSchools,saveOversightAccount,resetOversightLogin,setRegionalScope,saveCurriculum} from '@/actions/expansion'
+import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots,getOversightAccounts,getOversightSchools,saveOversightAccount,resetOversightLogin,setRegionalScope,setRegionalApprovalAccess,reportEmailPreference,saveCurriculum} from '@/actions/expansion'
 import {isOversight,advanceInput,oversightInput,curriculumInput} from '@/lib/expansion'
 import { buildWorkQueue } from '@/lib/work-queue'
 
@@ -31,6 +31,8 @@ const mutation=z.discriminatedUnion('action',[
  z.object({action:z.literal('save_oversight'),input:oversightInput}),
  z.object({action:z.literal('reset_oversight'),id}),
  z.object({action:z.literal('set_regional_scope'),id,region:z.string().trim().min(1).max(100).nullable()}),
+ z.object({action:z.literal('set_regional_approval_access'),id,enabled:z.boolean()}),
+ z.object({action:z.literal('report_email_preference'),enabled:z.boolean()}),
  z.object({action:z.literal('advance_curriculum'),input:advanceInput}),
  z.object({action:z.literal('report_issue'),schoolId:id,category:z.string().max(100),description:z.string().trim().min(1).max(5000),photos:z.array(z.string().max(300)).max(5),requestId:id}),
  z.object({action:z.literal('transition_issue'),issueId:id,status:z.enum(['inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected']),reason:z.string().max(1000).optional(),photos:z.array(z.string().max(300)).max(5).optional()}),
@@ -55,14 +57,15 @@ async function authorized(req:NextRequest,work:()=>Promise<unknown>){
 export async function GET(req:NextRequest){return authorized(req,async()=>{
  const action=req.nextUrl.searchParams.get('action'), param=(name:string)=>req.nextUrl.searchParams.get(name)||''
  const {profile,supabase}=await getAuthenticatedStaff(true)
- if(isOversight(profile.role)&&!['profile','inbox','school_summary','report_snapshots'].includes(action||''))throw new StaffAccessError('Oversight access only.',403)
+ if(isOversight(profile.role)&&!['profile','inbox','school_summary','report_snapshots','report_email_preference',...(profile.role==='regional_manager'?['approvals','approval_proof','issue_approval_proof']:[])].includes(action||''))throw new StaffAccessError('Oversight access only.',403)
  switch(action){
   case 'oversight_accounts':return {accounts:await getOversightAccounts(),schools:await getOversightSchools()}
   case 'asset_qr':return findAssetByQr(param('label'))
  case 'curriculum':return getCurriculum(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0),param('archived')==='true')
  case 'curriculum_sessions':return curriculumSessions(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0))
  case 'school_summary':return getSchoolSummaries(param('from'),param('to'))
- case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
+ case 'report_email_preference':return reportEmailPreference()
+  case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
  case 'profile':return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id}
   case 'attendance':return getTrainerAttendanceWorkspace()
   case 'schools':return getIssueSchools()
@@ -112,7 +115,7 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
  const body=mutation.parse(input)
  const {profile}=await getAuthenticatedStaff(true)
  if(['save_asset','save_curriculum','preview_roster','import_roster','promote_roster','save_triage','save_oversight','reset_oversight'].includes(body.action)&&profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
- if(isOversight(profile.role)&&!['mark_inbox','push_device'].includes(body.action))throw new StaffAccessError('Oversight access only.',403)
+ if(isOversight(profile.role)&&!['mark_inbox','push_device','report_email_preference',...(profile.role==='regional_manager'?['decide_approval']:[])].includes(body.action))throw new StaffAccessError('Oversight access only.',403)
  switch(body.action){
   case 'save_asset':return saveAsset(body.input)
   case 'save_curriculum':return saveCurriculum(body.input)
@@ -122,6 +125,8 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
   case 'save_triage':return saveTriage(body.input)
   case 'save_oversight':return saveOversightAccount(body.input)
   case 'set_regional_scope':return setRegionalScope(body.id,body.region)
+  case 'set_regional_approval_access':return setRegionalApprovalAccess(body.id,body.enabled)
+  case 'report_email_preference':return reportEmailPreference(body.enabled)
   case 'reset_oversight':return resetOversightLogin(body.id)
   case 'advance_curriculum':return advanceCurriculum(body.input)
   case 'report_issue':return submitIssueReport('',body.schoolId,body.category,body.description,body.photos,body.requestId)

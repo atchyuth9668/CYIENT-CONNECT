@@ -6,7 +6,7 @@ import {useRemote,Pagination,Notice,RemoteState} from '@/components/operations-u
 const labels={leave:'Leave requests',regularization:'Attendance corrections',issue:'Issue approvals'}
 const format=(s:string)=>new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})
 export default function Approvals(){const {role}=useStaff()
- if(role!=='admin')return <p>Administrator access required.</p>
+ if(!['admin','regional_manager'].includes(role))return <p>Administrator access required.</p>
  return <Centre/>
 }
 function Centre(){
