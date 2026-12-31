@@ -2,9 +2,10 @@
   "expo": {
     "name": "CYIENT Connect",
     "slug": "cyient-connect",
-    "version": "1.0.0",
+    "scheme": "cyientconnect",
+    "version": "2.8.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "icon": "./icon.png",
     "ios": {
       "bundleIdentifier": "com.cyientconnect.mobile",
@@ -13,9 +14,13 @@
     "android": {
       "package": "com.cyientconnect.mobile",
       "adaptiveIcon": {
-        "foregroundImage": "./icon.png",
-        "backgroundColor": "#172c45"
-      }
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#078e8e"
+      },
+      "versionCode": 11,
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "plugins": [
       [
@@ -29,11 +34,24 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow CYIENT Connect to scan lab asset QR labels.",
+          "cameraPermission": "Allow CYIENT Connect to scan lab QR labels and take profile photos.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow CYIENT Connect to choose your profile photo.",
+          "cameraPermission": "Allow CYIENT Connect to take your profile photo.",
+          "microphonePermission": false
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ae07035d-8400-4a7e-a6a3-18b4dbe8a007"
+      }
+    }
   }
 }
