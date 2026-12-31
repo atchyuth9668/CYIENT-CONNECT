@@ -10,8 +10,15 @@ module.exports = ({config}) => {
     let firebase;
     try { firebase = JSON.parse(fs.readFileSync(googleServicesFile, 'utf8')); }
     catch { throw new Error('Google services configuration is missing or malformed'); }
-    if (!firebase.client?.some(client => client.client_info?.android_client_info?.package_name === androidPackage)) {
+    const androidClient = firebase.client?.find(client => client.client_info?.android_client_info?.package_name === androidPackage);
+    if (!androidClient) {
       throw new Error('Google services configuration does not match the Android package');
+    }
+    if (pilot && (firebase.project_info?.project_id !== 'cyient-connect' ||
+        String(firebase.project_info?.project_number) !== '893845951395' ||
+        androidClient.client_info?.mobilesdk_app_id !== '1:893845951395:android:784b3f75f05a4c03470016' ||
+        !androidClient.api_key?.some(key => typeof key.current_key === 'string' && key.current_key.length > 0))) {
+      throw new Error('Google services configuration does not match the approved CYIENT Connect Firebase project');
     }
   }
   const pilotOTA = pilot && process.env.EXPO_PUBLIC_CYIENT_EAS_UPDATES === '1';

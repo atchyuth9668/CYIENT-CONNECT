@@ -42,7 +42,10 @@ test('Firebase native config must match the actual Android app identifier',()=>{
   process.env.GOOGLE_SERVICES_JSON=path
   writeFileSync(path,JSON.stringify({client:[{client_info:{android_client_info:{package_name:'com.cyientconnect.mobile'}}}]}))
   assert.throws(()=>configure({config}),/does not match/)
-  writeFileSync(path,JSON.stringify({client:[{client_info:{android_client_info:{package_name:'com.cyientconnect.mobile.pilot'}}}]}))
+  const valid={project_info:{project_id:'cyient-connect',project_number:'893845951395'},client:[{client_info:{mobilesdk_app_id:'1:893845951395:android:784b3f75f05a4c03470016',android_client_info:{package_name:'com.cyientconnect.mobile.pilot'}},api_key:[{current_key:'synthetic-test-key'}]}]}
+  writeFileSync(path,JSON.stringify({...valid,project_info:{...valid.project_info,project_id:'unrelated-project'}}))
+  assert.throws(()=>configure({config}),/approved CYIENT Connect Firebase project/)
+  writeFileSync(path,JSON.stringify(valid))
   assert.equal(configure({config}).android.googleServicesFile,path)
  }finally{for(const k of ['EXPO_PUBLIC_CYIENT_EAS_UPDATES','EXPO_PUBLIC_CYIENT_ANDROID_PILOT','GOOGLE_SERVICES_JSON']){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k]}rmSync(folder,{recursive:true,force:true})}
 })

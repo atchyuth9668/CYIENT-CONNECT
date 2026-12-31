@@ -40,17 +40,19 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: node --experimental-strip-types --test tests/*.test.mjs
-      - name: Prepare optional Firebase client configuration
+      - name: Prepare required Firebase client configuration
         env:
           FIREBASE_CLIENT_CONFIG: ${{ secrets.CYIENT_GOOGLE_SERVICES_JSON }}
         shell: bash
         run: |
-          if [ -n "$FIREBASE_CLIENT_CONFIG" ]; then
-            umask 077
-            file="$RUNNER_TEMP/cyient-google-services.json"
-            printf '%s' "$FIREBASE_CLIENT_CONFIG" > "$file"
-            printf 'GOOGLE_SERVICES_JSON=%s\n' "$file" >> "$GITHUB_ENV"
+          if [ -z "$FIREBASE_CLIENT_CONFIG" ]; then
+            echo "Firebase client configuration is required for a signed push-enabled pilot."
+            exit 1
           fi
+          umask 077
+          file="$RUNNER_TEMP/cyient-google-services.json"
+          printf '%s' "$FIREBASE_CLIENT_CONFIG" > "$file"
+          printf 'GOOGLE_SERVICES_JSON=%s\n' "$file" >> "$GITHUB_ENV"
       - name: Build self-contained APK
         env:
           CYIENT_ANDROID_KEYSTORE_B64: ${{ secrets.CYIENT_ANDROID_KEYSTORE_B64 }}
@@ -75,6 +77,16 @@ jobs:
           grep -F 'expo.modules.updates.ENABLED' dist/manifest-info.txt
           grep -F 'https://u.expo.dev/ae07035d-8400-4a7e-a6a3-18b4dbe8a007' dist/manifest-info.txt
           grep -F 'pilot-qa' dist/manifest-info.txt
+          # Verify Firebase resources without printing API keys or artifact contents.
+          resource_dump="$(mktemp)"
+          trap 'rm -f "$resource_dump"' EXIT
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump --values resources dist/CYIENT-Connect-Pilot.apk > "$resource_dump"
+          grep -Fq 'google_app_id' "$resource_dump"
+          grep -Fq 'gcm_defaultSenderId' "$resource_dump"
+          grep -Fq '1:893845951395:android:784b3f75f05a4c03470016' "$resource_dump"
+          grep -Fq '893845951395' "$resource_dump"
+          grep -Fq 'com.google.firebase.MESSAGING_EVENT' dist/manifest-info.txt
+          echo "Verified approved Firebase client resources and FCM messaging service."
           sha256sum dist/CYIENT-Connect-Pilot.apk > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
