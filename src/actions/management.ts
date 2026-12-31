@@ -24,12 +24,14 @@ export async function getDirectory() {
   return {schools:schools.filter(s=>!s.deleted_at),staff:staff.filter(s=>!s.deleted_at),deletedSchools:schools.filter(s=>s.deleted_at),deletedStaff:staff.filter(s=>s.deleted_at)}
 }
 
-type SchoolInput={id?:string;name:string;code:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;max_gps_accuracy_meters?:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
+type SchoolInput={id?:string;name:string;code:string;region?:string;city:string;address:string;maps_url:string;geofence_radius_meters:number;max_gps_accuracy_meters?:number;is_active:boolean;trainer?:{full_name:string;phone:string;email:string}}
 export async function saveSchool(input:SchoolInput) {
   try {
     const {supabase,profile}=await getAuthenticatedStaff()
     if(profile.role!=='admin') throw new Error('Administrator access required.')
-    const {id,trainer,...fields}=input
+    const {id,trainer,region,...fields}=input
+    const regionValue=region===undefined?undefined:region.trim().replace(/\s+/g,' ')
+    if(regionValue!==undefined&&(regionValue.length>100||(!id&&!regionValue)))throw new Error('Enter a valid region (up to 100 characters).')
     if(!fields.name.trim() || !fields.code.trim() || !Number.isInteger(fields.geofence_radius_meters) || fields.geofence_radius_meters<10) throw new Error('Enter a school name, code and radius (at least 10 m).')
     const maxAccuracy = fields.max_gps_accuracy_meters ?? DEFAULT_GPS_ACCURACY_METERS
     if(!isValidGpsAccuracyLimit(maxAccuracy)) throw new Error('GPS accuracy limit must be a whole number between 10 and 500 metres.')
@@ -50,7 +52,7 @@ export async function saveSchool(input:SchoolInput) {
       if(!maps_url)throw new Error('Enter a Google Maps link for the school.')
       location=await resolveMapsLocation(maps_url)
     }
-    const row={name:fields.name.trim(),code:fields.code.trim(),city:fields.city.trim()||null,address:fields.address.trim()||null,maps_url:maps_url||null,...location,geofence_radius_meters:fields.geofence_radius_meters,max_gps_accuracy_meters:maxAccuracy,is_active:fields.is_active}
+    const row={...(regionValue!==undefined?{region:regionValue||null}:{}),name:fields.name.trim(),code:fields.code.trim(),city:fields.city.trim()||null,address:fields.address.trim()||null,maps_url:maps_url||null,...location,geofence_radius_meters:fields.geofence_radius_meters,max_gps_accuracy_meters:maxAccuracy,is_active:fields.is_active}
     if(id){
       const {data,error}=await supabase.from('schools').update(row).eq('id',id).is('deleted_at',null).select('id').single()
       if(error)throw new Error(error.message)
@@ -210,12 +212,15 @@ export async function resetStaffLogin(id:string){
 
 // The directory only transfers one bounded page. Existing getDirectory is
 // retained for replacement/selectors and compatibility with older APKs.
-export async function getDirectoryPage(input:{section:'schools'|'trainers';archived:boolean;search:string;page:number}){
+export async function getDirectoryPage(input:{section:'schools'|'trainers';archived:boolean;search:string;page:number;region?:string}){
  const {supabase,profile}=await getAuthenticatedStaff()
  if(profile.role!=='admin')throw new Error('Administrator access required.')
  if(!['schools','trainers'].includes(input.section)||typeof input.archived!=='boolean'||typeof input.search!=='string'||!Number.isInteger(input.page)||input.page<0||input.page>100000)throw new Error('Invalid directory filters.')
  const school=input.section==='schools',table=school?'schools':'staff_profiles',size=20
- let q=supabase.from(table).select(school?'id,name,code,city,address,is_active,deleted_at':'id,full_name,email,phone,school_id,is_active,user_id,deleted_at',{count:'exact'})
+ const selectedRegion=(input.region||'').trim().slice(0,100)
+ const schoolColumns='id,name,code,city,region,address,is_active,deleted_at',trainerColumns='id,full_name,email,phone,school_id,is_active,user_id,deleted_at'
+ let q=supabase.from(table).select(school?schoolColumns:trainerColumns+(selectedRegion?',region_school:schools!staff_profiles_school_id_fkey!inner(region)':''),{count:'exact'})
+ if(selectedRegion){const literal=selectedRegion.replace(/[\\%_*]/g,c=>'\\'+c);q=q.ilike(school?'region':'region_school.region',literal)}
  let archive=supabase.from(table).select('id',{count:'exact',head:true}).not('deleted_at','is',null)
  if(!school){q=q.eq('role','trainer');archive=archive.eq('role','trainer')}
  q=input.archived?q.not('deleted_at','is',null):q.is('deleted_at',null)
@@ -229,5 +234,7 @@ export async function getDirectoryPage(input:{section:'schools'|'trainers';archi
  const names=ids.length?await supabase.from('schools').select('id,name').in('id',ids):null
  if(names?.error)throw new Error('Unable to load assigned schools.')
  const map=new Map((names?.data||[]).map(s=>[s.id,s.name]))
- return {rows:rows.map(r=>({...r,school_name:r.school_id?map.get(r.school_id)||null:null})),count:count||0,archivedCount:arch.count||0,pageSize:size}
+ const regions=new Map<string,string>()
+ for(let offset=0;;offset+=500){const {data,error}=await supabase.from('schools').select('region').not('region','is',null).order('id').range(offset,offset+499);if(error)throw new Error('Unable to load regions.');for(const r of data||[]){if(r.region)regions.set(r.region.toLowerCase(),r.region)}if(!data||data.length<500)break}
+ return {regions:[...regions.values()].sort((a,b)=>a.localeCompare(b)),rows:rows.map(r=>({...r,school_name:r.school_id?map.get(r.school_id)||null:null})),count:count||0,archivedCount:arch.count||0,pageSize:size}
 }
