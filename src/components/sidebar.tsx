@@ -42,7 +42,8 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const groups = [...new Set(available.map(item => item.group))]
   const mobilePaths=role==='trainer'?['/dashboard','/dashboard/attendance','/dashboard/students','/dashboard/issues']:role==='service_provider'?['/dashboard','/dashboard/issues','/dashboard/notifications','/dashboard/settings']:role==='admin'?['/dashboard','/dashboard/schools','/dashboard/attendance','/dashboard/issues']:['/dashboard','/dashboard/scheduled-reports','/dashboard/notifications','/dashboard/settings']
   const shortNames:Record<string,string>={'/dashboard':'Home','/dashboard/attendance':'Attendance','/dashboard/students':'Sessions','/dashboard/issues':'Issues','/dashboard/schools':'Schools','/dashboard/notifications':'Inbox','/dashboard/settings':'Account','/dashboard/reports':'Reports','/dashboard/scheduled-reports':'Reports'}
-  useEffect(()=>{setOpen(false);setSearch('');setExpanded(v=>({...v,[active.group]:true}))},[pathname,active.group])
+  const [lastPath,setLastPath]=useState(pathname)
+  if(lastPath!==pathname){setLastPath(pathname);setOpen(false);setSearch('');setExpanded(v=>({...v,[active.group]:true}))}
   useEffect(()=>{
     const el=dialog.current;if(!el)return
     if(open&&!el.open)el.showModal()
