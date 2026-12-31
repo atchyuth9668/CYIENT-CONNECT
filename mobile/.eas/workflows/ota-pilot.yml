@@ -1,0 +1,18 @@
+name: CYIENT Connect v2.8.0 Android OTA verification
+on:
+  workflow_dispatch:
+jobs:
+  publish_pilot_update:
+    type: update
+    environment: preview
+    env:
+      EXPO_PUBLIC_CYIENT_ANDROID_PILOT: "1"
+      EXPO_PUBLIC_CYIENT_EAS_UPDATES: "1"
+      EXPO_PUBLIC_SUPABASE_URL: "https://fhjbbcoqyefetqpggnvo.supabase.co"
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_G6xi5zt-693My7h7s5k2zg_XCAFrmmR"
+      EXPO_PUBLIC_API_URL: "https://cyient-connect.vercel.app/api/mobile/v1"
+    params:
+      channel: pilot-qa
+      platform: android
+      message: "Verified v2.8.0 signed-release source - OTA delivery validation"
+      upload_sentry_sourcemaps: false
