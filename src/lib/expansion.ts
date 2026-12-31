@@ -9,7 +9,7 @@ export type Topic={id:string;school_id:string;class_id:string;academic_year:numb
 export type Metrics={students:number;classes:number;trainers:number;sessions:number;minutes:number;present:number;marks:number;open_issues:number;overdue_issues:number;low_stock:number;curriculum_total:number;curriculum_completed:number}
 export type Summary={school_id:string;school_name:string;metrics:Metrics}
 export type Snapshot=Summary&{id:string;frequency:'weekly'|'monthly';from_day:string;to_day:string;generated_at:string}
-export type Oversight={id:string;full_name:string;email:string;role:typeof oversightRoles[number];is_active:boolean;schools:string[]}
+export type Oversight={id:string;full_name:string;email:string;role:typeof oversightRoles[number];is_active:boolean;schools:string[];regionScope?:string|null}
 // QR carries only an opaque asset identifier. Never follow a scanned URL or accept a school from the label.
 export const assetQr=(id:string)=>'cyient:asset:'+uuid.parse(id)
 export function parseAssetQr(value:string){if(typeof value!=='string'||!value.startsWith('cyient:asset:')||value.length>60)throw new Error('This is not a CYIENT asset label.');return uuid.parse(value.slice('cyient:asset:'.length))}

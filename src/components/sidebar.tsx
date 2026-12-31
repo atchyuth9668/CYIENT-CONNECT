@@ -26,6 +26,7 @@ export const navItems = [
   { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, roles: ['admin','trainer','service_provider','school_coordinator','regional_manager'], group: 'Workspace' },
   { name: 'Account settings', href: '/dashboard/settings', icon: Settings, roles: ['admin','trainer','service_provider','school_coordinator','regional_manager'], group: 'Workspace' },
   { name: 'Scheduled reports', href: '/dashboard/scheduled-reports', icon: CalendarClock, roles: ['admin','school_coordinator','regional_manager'], group: 'Reporting' },
+  { name: 'Trainer scorecards', href: '/dashboard/reports/scorecards', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
   { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
 ]
 export function activeNavigation(pathname: string, role: Role) {

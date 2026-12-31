@@ -10,10 +10,20 @@ Deno.serve(async req=>{
  const accessToken=Deno.env.get('EXPO_ACCESS_TOKEN')
  if(!accessToken)return response({error:'Expo access token not configured'},503)
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})
+ // Receipts report handoff to the device provider, not physical-device delivery.
+ const cutoff=new Date(Date.now()-15*60000).toISOString()
+ const pending=await db.from('push_delivery_log').select('notification_id,device_id,ticket_id,claimed_at').eq('status','accepted').is('receipt_status',null).not('ticket_id','is',null).lt('claimed_at',cutoff).order('claimed_at').limit(100)
+ let receiptsChecked=0
+ if(pending.error)return response({error:'Unable to inspect pending receipts'},500)
+ if(pending.data?.length){
+  try{const receiptResponse=await fetch('https://exp.host/--/api/v2/push/getReceipts',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({ids:pending.data.map(r=>r.ticket_id)})})
+   if(receiptResponse.ok){const payload=await receiptResponse.json();for(const row of pending.data){const receipt=payload.data?.[row.ticket_id],expired=Date.now()-Date.parse(row.claimed_at)>24*3600000;if(!receipt&&!expired)continue;const status=receipt?.status==='ok'?'provider_accepted':receipt?.status==='error'?'provider_failed':'expired';const updated=await db.from('push_delivery_log').update({receipt_status:status,receipt_checked_at:new Date().toISOString()}).eq('notification_id',row.notification_id).eq('device_id',row.device_id);if(!updated.error)receiptsChecked++;if(receipt?.details?.error==='DeviceNotRegistered')await db.from('push_devices').update({enabled:false}).eq('id',row.device_id)}}
+  }catch{/* The next scheduled run will retry receipt lookup. */}
+ }
  const {data,error}=await db.rpc('claim_push_notifications',{batch_size:100})
  if(error)return response({error:'Unable to claim work'},500)
  const rows=data as {notification_id:string;device_id:string;token:string;kind:string}[]
- if(!rows.length)return response({accepted:0,failed:0})
+ if(!rows.length)return response({accepted:0,failed:0,receiptsChecked})
  let tickets:{status:string;id?:string;details?:{error?:string}}[]=[]
  // The claim is at-most-once to avoid duplicate notifications after an uncertain
  // request. Failed delivery still leaves a readable durable inbox event.
@@ -27,5 +37,5 @@ Deno.serve(async req=>{
   await db.from('push_delivery_log').update({status:ok?'accepted':'failed',ticket_id:ticket?.id||null}).eq('notification_id',row.notification_id).eq('device_id',row.device_id)
   if(ticket?.details?.error==='DeviceNotRegistered')await db.from('push_devices').update({enabled:false}).eq('id',row.device_id)
  }
- return response({accepted,failed})
+ return response({accepted,failed,receiptsChecked})
 })

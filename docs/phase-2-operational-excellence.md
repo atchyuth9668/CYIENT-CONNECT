@@ -18,3 +18,11 @@
 - Push credentials, consent and registration, dispatch scheduling, receipt handling and physical-device delivery. Expo project exists; Firebase/FCM and dispatch configuration must be verified before delivery.
 - Monthly trainer scorecards, report delivery, service SLA metrics, announcement preferences and inventory maintenance workflows. Verify automation results without mutating real records.
 - Phase 3: independent role-isolation/security tests, monitoring, hosted staging scale and backup restore, release/rollback drills.
+
+## Increment 2
+- Monthly trainer scorecards on both platforms with region/school filters, separate teaching hours, distinct student reach, marks, duty attendance and evidenced curriculum completion. Web CSV export.
+- An explicit super-admin opt-in for regional managers to include all present and future active schools within the selected region; school transfers revoke dynamic access. Existing selected-school access remains unchanged unless an administrator opts in. Summary/report-only access is retained: this is NOT an unrestricted regional admin role.
+- Encrypt selected issue photographs with existing Expo AES-GCM, one device-keystore key per file, attachment identity bound to authenticated data; retain encrypted files through app restarts, checkpoint uploads, clean accepted files. Real device interruption and integrity testing is required. An expired session still requires reconnecting before authentication. Service-provider resolution proof remains online-only.
+- Native notification response routes to the authenticated inbox. The dispatch worker tracks Expo provider receipts separately from accepted send tickets; provider acknowledgement does not prove physical-device delivery.
+- Live inspection showed the daily reports cron enabled and push worker absent. Push worker deployment, FCM setup, Expo access token and dispatch secret, authenticated scheduling and device receipt remain external release gates. Do not share private tokens in chat; configure them in authorized dashboards.
+- Full regional mutations require a separate scope-aware authorization design for every write and storage path. No global admin privileges have been delegated.
