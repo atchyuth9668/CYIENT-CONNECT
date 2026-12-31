@@ -20,6 +20,7 @@ export const navItems = [
   { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin'], group: 'Operations' },
   { name: 'My Attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['trainer'], group: 'Operations' },
   { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'], group: 'Operations' },
+  { name: 'Approval centre', href: '/dashboard/approvals', icon: ClipboardCheck, roles: ['admin'], group: 'Operations' },
   { name: 'Leave requests', href: '/dashboard/leave', icon: CalendarDays, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Issue reports', href: '/dashboard/issues', icon: ClipboardList, roles: ['admin','trainer','service_provider'], group: 'Operations' },
   { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, roles: ['admin','trainer','service_provider','school_coordinator','regional_manager'], group: 'Workspace' },
