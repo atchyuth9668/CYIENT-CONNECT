@@ -6,7 +6,7 @@ test('each role has safe navigation and shared profile/update access',()=>{
   const routes=roleRoutes(role)
   for(const r of ['Profile','Security','Settings','Updates','Inbox'])assert.ok(routes.includes(r))
   for(const r of rootTabs(role))assert.ok(routes.includes(r))
-  for(const r of ['Schools','Trainers','Providers','AdminStudents','AdminAttendance','SchoolAccess'])assert.equal(routes.includes(r),role==='admin')
+  for(const r of ['Schools','Trainers','Providers','AdminStudents','AdminAttendance','SchoolAccess','Progression'])assert.equal(routes.includes(r),role==='admin')
   assert.equal(routes.includes('Sessions'),role==='trainer'||role==='admin')
   for(const r of ['Roster','Attendance'])assert.equal(routes.includes(r),role==='trainer')
  }
