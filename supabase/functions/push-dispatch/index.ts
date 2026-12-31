@@ -6,7 +6,7 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return response({error:'Method not allowed'},405)
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),secret=Deno.env.get('PUSH_DISPATCH_SECRET')
  if(!url||!key||!secret)return response({error:'Dispatch not configured'},503)
- if(req.headers.get('x-dispatch-secret')!==secret)return response({error:'Not authorized'},403)
+ if(req.headers.get('authorization')!=='Bearer '+key||req.headers.get('x-dispatch-secret')!==secret)return response({error:'Not authorized'},403)
  const accessToken=Deno.env.get('EXPO_ACCESS_TOKEN')
  if(!accessToken)return response({error:'Expo access token not configured'},503)
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})

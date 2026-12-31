@@ -29,6 +29,7 @@ import {SchoolAccess} from './SchoolAccess'
 import {SessionHistory} from './SessionHistory'
 import {MobileSummary} from './Expansion'
 import {MobileIssues,MobileMore,disableDevice} from './Operations'
+import {syncResolutions} from './resolutionQueue'
 import {DesignProvider,Brand,Button,Card,Empty,Field,Icon,Notice,Row,Stack,Text,useDesign} from './ui'
 import {AttendanceScreen,BottomNav,Dashboard,Header,MoreHub,SessionScreen,Settings,SignInView,roleRoutes,type Attendance,type Profile,type Overview,type ClassRow,type Draft,type Student,type Mark,type Route} from './WorkspaceUI'
 import {createClient,type Session} from '@supabase/supabase-js'
@@ -58,6 +59,7 @@ const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wro
 export default function App(){return <SafeAreaProvider><DesignProvider><Workspace/></DesignProvider></SafeAreaProvider>}
 function Workspace(){
  const {c}=useDesign()
+ const resolutionSync=useRef(false),profileAuth=useRef<string|null>(null)
  const history=useRef<Route[]>([]),pendingLink=useRef<string|null>(null)
  const [linkRevision,bumpLink]=useState(0)
  const contentScroll=useRef<React.ComponentRef<typeof ScrollView>>(null)
@@ -78,7 +80,14 @@ function Workspace(){
  const notify=(message:string,tone:'success'|'danger'|'warning'='success')=>{setNotice(message);setNoticeTone(tone)}
  useEffect(()=>{void db.auth.getSession().then(({data})=>{setSession(data.session);setLoading(false)}).catch(()=>{notify('Could not restore your session. Sign in again.','danger');setLoading(false)});const {data:{subscription}}=db.auth.onAuthStateChange((_event,s)=>{setSession(s)});if(AppState.currentState==='active')db.auth.startAutoRefresh();const state=AppState.addEventListener('change',s=>{if(s==='active')db.auth.startAutoRefresh();else db.auth.stopAutoRefresh()});return()=>{subscription.unsubscribe();state.remove();db.auth.stopAutoRefresh()}},[])
  async function run(work:()=>Promise<void>){setBusy(true);setNotice('');try{await work()}catch(e){notify(errorMessage(e),'danger')}finally{setBusy(false)}}
- useEffect(()=>{let live=true;async function load(){setProfile(null);setAuthMode(null);setDraft(null);setAttendance(null);setOverview(null);setClasses([]);history.current=[];setRoute('Home');if(!session)return;try{const {data,error}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(error)throw error;if(data.nextLevel==='aal2'&&data.currentLevel!=='aal2'){const {data:f,error:e}=await db.auth.mfa.listFactors();if(e)throw e;const factor=f.totp.find(x=>x.status==='verified');if(!factor)throw new Error('Complete verification in the web app.');if(live){setFactorId(factor.id);setAuthMode('mfa')}return}const {data:{user},error:u}=await db.auth.getUser();if(u)throw u;if(user?.app_metadata.cyient_must_change_password===true){if(live)setAuthMode('password');return}const p=await request<Profile>('profile');if(live)setProfile(p)}catch(e){if(live)notify(errorMessage(e),'danger')}}void load();return()=>{live=false}},[session?.user.id,authRevision])
+ useEffect(()=>{let live=true;async function load(){profileAuth.current=null;setProfile(null);setAuthMode(null);setDraft(null);setAttendance(null);setOverview(null);setClasses([]);history.current=[];setRoute('Home');if(!session)return;try{const {data,error}=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(error)throw error;if(data.nextLevel==='aal2'&&data.currentLevel!=='aal2'){const {data:f,error:e}=await db.auth.mfa.listFactors();if(e)throw e;const factor=f.totp.find(x=>x.status==='verified');if(!factor)throw new Error('Complete verification in the web app.');if(live){setFactorId(factor.id);setAuthMode('mfa')}return}const {data:{user},error:u}=await db.auth.getUser();if(u)throw u;if(user?.app_metadata.cyient_must_change_password===true){if(live)setAuthMode('password');return}const p=await request<Profile>('profile',{},undefined,false,session.user.id);if(live){profileAuth.current=session.user.id;setProfile(p)}}catch(e){if(live)notify(errorMessage(e),'danger')}}void load();return()=>{live=false}},[session?.user.id,authRevision])
+ useEffect(()=>{
+  if(!profile||!session||profileAuth.current!==session.user.id||!['admin','service_provider'].includes(profile.role)||route==='Issues')return
+  const owner=profile.id,authUser=session.user.id;let active=true
+  async function retry(){if(!active||resolutionSync.current||profileAuth.current!==authUser||AppState.currentState!=='active')return;resolutionSync.current=true;try{const result=await syncResolutions(owner,authUser,db,(job,photos)=>request<{success:boolean;error?:string}>('transition_issue',{}, {action:'transition_issue',issueId:job.issueId,status:'resolved',photos},false,authUser));if(active&&result.synced)notify(result.synced+' resolution(s) synchronized.')}catch{/* Queue retained. Issue register shows retry details. */}finally{resolutionSync.current=false}}
+  void retry();const subscription=AppState.addEventListener('change',state=>{if(state==='active')void retry()});const timer=setInterval(()=>void retry(),30000)
+  return()=>{active=false;subscription.remove();clearInterval(timer)}
+ },[profile?.id,session?.user.id,route])
  async function loadAttendance(){const data=await request<Attendance>('attendance');const current=data.day.slice(0,7),months=[...new Set([current,monthShift(current,-1)])];const results=await Promise.allSettled(months.map(month=>request<AttendancePolicyMonth>('regularizations',{month})));const loaded=results.flatMap((r,i)=>r.status==='fulfilled'?[{month:months[i],data:r.value}]:[]);setAttendance({...data,policyMonths:loaded.map(x=>x.month),policyRows:loaded.flatMap(x=>x.data.rows),policyStart:loaded[0]?.data.policy_start});if(!loaded.some(x=>x.month===current))notify('Attendance statuses could not be loaded. Refresh to retry.','warning')}
  async function loadAttendanceMonth(month:string){if(attendance?.policyMonths?.includes(month))return;try{const data=await request<AttendancePolicyMonth>('regularizations',{month});setAttendance(a=>a?{...a,policyMonths:[...new Set([...(a.policyMonths||[]),month])],policyRows:[...(a.policyRows||[]).filter(r=>!r.attendance_date.startsWith(month)),...data.rows],policyStart:data.policy_start}:a)}catch(e){notify(errorMessage(e),'warning')}}
  async function refreshPhoto(id:string){const photo=await profilePhoto(db,id).catch(()=>null);setProfile(p=>p?.id===id?{...p,photo}:p)}
@@ -138,7 +147,7 @@ function Workspace(){
  {route==='Attendance'&&<AttendanceScreen attendance={attendance} busy={busy} punch={()=>void punch()} navigate={navigate} loadMonth={month=>void loadAttendanceMonth(month)}/>}
  {draft?.pendingSync&&route!=='Sessions'&&<Card><Notice message="Session awaiting synchronization." tone="warning"/><Button label="View pending session" icon="refresh" onPress={()=>navigate('Sessions')} secondary/></Card>}
  {route==='Sessions'&&profile.role==='trainer'&&<SessionScreen classes={classes} draft={draft} busy={busy} onStart={id=>void startSession(id)} onManage={()=>navigate('Roster')} setDraft={setDraft} onSave={()=>void save()} onLocal={()=>void run(async()=>{if(profile&&draft){await checkpoint(profile.id,draft);notify('Draft saved on this device. Not yet submitted.','warning')}})} onCancel={()=>Alert.alert('Cancel session?','Unsaved marks will be lost.',[{text:'Keep editing'},{text:'Cancel session',style:'destructive',onPress:()=>void cancel()}])}/>}
- {route==='Issues'&&<MobileIssues profile={profile} db={db} request={request}/>}
+ {route==='Issues'&&session&&profileAuth.current===session.user.id&&<MobileIssues key={profile.id} profile={profile} db={db} authUser={session.user.id} request={(action,params,body)=>request(action,params,body,false,session.user.id)}/>}
  {route==='Sessions'&&!draft&&<SessionHistory key={routeRefresh} request={request} schoolId={profile.schoolId} admin={profile.role==='admin'} onCorrected={()=>{void request<Overview>('overview').then(setOverview).catch(()=>{})}}/>}
  {route==='Scorecards'&&profile.role==='admin'&&<Scorecards request={request}/>}
  {route==='Approvals'&&profile.role==='admin'&&<Approvals request={request}/>}
