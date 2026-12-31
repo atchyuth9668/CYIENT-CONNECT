@@ -1,6 +1,6 @@
 name: CYIENT Connect v2.8.0 Android OTA verification
 on:
-  workflow_dispatch:
+  workflow_dispatch: {}
 jobs:
   publish_pilot_update:
     type: update
