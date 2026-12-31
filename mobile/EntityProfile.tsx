@@ -1,13 +1,10 @@
 import React,{useEffect,useState} from 'react'
 import {Image,Linking} from 'react-native'
-import {Avatar,Badge,Button,Card,Empty,Field,ListRow,Metric,Notice,Pager,Row,Section,Skeleton,Stack,Text,useDesign,type IconName} from './ui'
+import {Avatar,PhotoAvatar,Badge,Button,Card,Empty,Field,ListRow,Metric,Notice,Pager,Row,Section,Skeleton,Stack,Text,useDesign,type IconName} from './ui'
+import {teachingDuration} from './attendanceDisplay.ts'
 import {dateLabel,today} from './WorkspaceUI'
 import type {EntityProfile,EntitySource,EntityTarget} from './entityProfiles'
-export function PhotoAvatar({name,uri,size=68}:{name:string;uri?:string|null;size?:number}){
- const [failed,setFailed]=useState(false)
- useEffect(()=>setFailed(false),[uri])
- return uri&&!failed?<Image accessibilityLabel={name+' profile photo'} source={{uri,cache:'reload'}} onError={()=>setFailed(true)} style={{width:size,height:size,borderRadius:size/2,backgroundColor:'#DDF2F0'}}/>:<Avatar name={name} size={size}/>
-}
+export {PhotoAvatar} from './ui'
 const value=(v:unknown)=>v===null||v===undefined||v===''?'Not recorded':String(v)
 const date=(v:string|null|undefined)=>v?dateLabel(v):'Not recorded'
 function Info({label,children}:{label:string;children:React.ReactNode}){const {c}=useDesign();return <Stack gap={3} style={{borderBottomColor:c.border,borderBottomWidth:1,paddingBottom:10}}><Text variant="small" color={c.muted}>{label}</Text><Text weight="600" selectable>{children}</Text></Stack>}
@@ -20,7 +17,7 @@ export function EntityProfileScreen({target,source,close,openRelated,editStudent
  const e=data?.entity,m=data?.metrics||{},total=(m.present||0)+(m.late||0)+(m.absent||0)
  const tiles:{label:string;value:string|number;icon:IconName}[]=[
   {label:student?'Sessions recorded':'Total sessions',value:fmt(m.sessions),icon:'book-open-outline'},
-  {label:student?'Learning hours':'Training hours',value:m.minutes==null?'—':(m.minutes/60).toFixed(1),icon:'clock-outline'},
+  {label:student?'Learning time':'Training time',value:teachingDuration(m.minutes??undefined),icon:'clock-outline'},
   ...(student?[{label:'Sessions attended',value:fmt((m.present||0)+(m.late||0)),icon:'calendar-check-outline' as IconName},{label:'Attendance rate',value:total?(((m.present||0)+(m.late||0))*100/total).toFixed(1)+'%':'—',icon:'chart-donut' as IconName},{label:'Absent sessions',value:fmt(m.absent),icon:'calendar-remove-outline' as IconName},{label:'Late sessions',value:fmt(m.late),icon:'clock-alert-outline' as IconName},{label:'Assessments',value:fmt(m.assessments),icon:'clipboard-check-outline' as IconName},{label:'Average assessment',value:m.average_score==null?'—':m.average_score+'/5',icon:'star-outline' as IconName}]:[
    {label:'Unique students trained',value:fmt(m.distinct_students),icon:'account-group-outline' as IconName},{label:'Student attendances',value:fmt((m.present||0)+(m.late||0)),icon:'account-check-outline' as IconName},
    ...(school?[{label:'Active students',value:fmt(m.active_students),icon:'account-school-outline' as IconName},{label:'Total enrolled records',value:fmt(m.total_students),icon:'account-multiple-outline' as IconName},{label:'Active classes',value:fmt(m.active_classes),icon:'google-classroom' as IconName},{label:'Current trainers',value:fmt(m.current_trainers),icon:'account-tie-outline' as IconName},{label:'Former trainers',value:fmt(m.former_trainers),icon:'history' as IconName},{label:'Open issues',value:fmt(m.open_issues),icon:'alert-circle-outline' as IconName}]:[{label:'Schools served',value:fmt(m.schools_worked),icon:'school-outline' as IconName},{label:'Classes taught',value:fmt(m.classes),icon:'google-classroom' as IconName},{label:'Attendance records',value:fmt(m.attendance_records),icon:'calendar-clock-outline' as IconName},{label:'Approved leave requests',value:fmt(m.approved_leave),icon:'calendar-arrow-right' as IconName},{label:'Approved regularizations',value:fmt(m.regularizations),icon:'clock-check-outline' as IconName},{label:'Issues reported',value:fmt(m.issues),icon:'wrench-outline' as IconName}])])]

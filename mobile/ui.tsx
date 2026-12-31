@@ -64,3 +64,9 @@ export function Progress({value}:{value:number|null}){const {c}=useDesign();retu
 export function Pager({page,count,size,busy,onPage}:{page:number;count:number;size:number;busy:boolean;onPage:(n:number)=>void}){const {c}=useDesign();if(count<=size&&page===0)return count?<Text color={c.muted} variant="small" style={{textAlign:'center'}}>{count} {count===1?'record':'records'}</Text>:null;return <Row style={{justifyContent:'space-between'}}><IconButton name="chevron-left" label="Previous page" disabled={busy||page===0} onPress={()=>onPage(page-1)}/><Text variant="small" color={c.muted}>{count?Math.min(count,page*size+1):0}–{Math.min(count,(page+1)*size)} of {count}</Text><IconButton name="chevron-right" label="Next page" disabled={busy||(page+1)*size>=count} onPress={()=>onPage(page+1)}/></Row>}
 
 export function FoundationBrand(){const {c}=useDesign();return <Row style={{backgroundColor:c.navy,paddingVertical:12,paddingHorizontal:16,borderRadius:14,justifyContent:'space-between',gap:16}}><Image source={require('./assets/cyient-foundation.png')} accessibilityLabel="Cyient Foundation" resizeMode="contain" style={{flex:1,minWidth:0,maxWidth:140,height:38}}/><Image source={require('./assets/cyails.webp')} accessibilityLabel="CyAILS – Cyient AI Lab for Schools" resizeMode="contain" style={{width:60,height:60,borderRadius:8,flexShrink:0}}/></Row>}
+
+export function PhotoAvatar({name,uri,size=68}:{name:string;uri?:string|null;size?:number}){
+ const [failed,setFailed]=useState(false)
+ useEffect(()=>setFailed(false),[uri])
+ return uri&&!failed?<Image accessibilityLabel={name+' profile photo'} source={{uri,cache:'reload'}} onError={()=>setFailed(true)} style={{width:size,height:size,borderRadius:size/2,backgroundColor:'#DDF2F0'}}/>:<Avatar name={name} size={size}/>
+}
