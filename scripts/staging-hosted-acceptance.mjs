@@ -15,7 +15,7 @@ const run=randomUUID(), users=[], staff=[], assignments=[], objects=[], testStud
 let stage='preflight'
 const digest=b=>createHash('sha256').update(b).digest('hex')
 function ok(r,label){if(r.error)throw Error(label+' failed ('+(r.error.code||r.error.status||'request')+')');return r.data}
-async function count(c,table,school){let q=c.from(table).select('id',{head:true,count:'exact'});if(school)q=q.eq('school_id',school);const r=await q;ok(r,'count '+table);assert.ok(Number.isSafeInteger(r.count));return r.count}
+async function count(c,table,school){let q=c.from(table).select('id',{count:'exact'}).limit(1);if(school)q=q.eq('school_id',school);const r=await q;if(r.error)throw Error('count '+table+' failed ('+(r.error.code||r.status||'request')+')');assert.ok(Number.isSafeInteger(r.count));return r.count}
 function totp(secret){let bytes=[],v=0,bits=0;for(const ch of secret.toUpperCase().replace(/=+$/,'')){const n='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(ch);assert.ok(n>=0);v=(v<<5)|n;bits+=5;if(bits>=8){bits-=8;bytes.push((v>>>bits)&255)}}const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=createHmac('sha1',Buffer.from(bytes)).update(counter).digest(),off=h[19]&15;return String((h.readUInt32BE(off)&0x7fffffff)%1000000).padStart(6,'0')}
 async function account(role,school){
  const email='cyient-qa-'+run+'-'+users.length+'@example.test',password='Qa!'+randomBytes(24).toString('base64url')+'9z'
