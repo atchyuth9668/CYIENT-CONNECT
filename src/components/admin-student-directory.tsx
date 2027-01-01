@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { GraduationCap, Search, Users, ChevronLeft, ChevronRight, RefreshCw, Building2 } from 'lucide-react'
 import { getAdminRosterOptions, getAdminStudentPage } from '@/actions/roster-directory'
@@ -100,7 +101,7 @@ export default function AdminStudentDirectory({ revision }: { revision: number }
             {loading ? <tr><td colSpan={5} className="text-center text-slate-500 py-12">Loading students…</td></tr> :
               !result?.students.length ? <tr><td colSpan={5} className="text-center px-5 py-12"><Users className="h-9 w-9 text-slate-300 mx-auto mb-3" aria-hidden="true"/><p className="font-medium text-slate-700">{filtered ? 'No matching students' : 'No students registered yet'}</p></td></tr> :
               result.students.map(s => <tr key={s.id} className="hover:bg-slate-50/70">
-                <td className="px-4 sm:px-5 py-3 font-semibold text-slate-900">{s.full_name}</td>
+                <td className="px-4 sm:px-5 py-3 font-semibold text-slate-900"><Link className="text-indigo-700 hover:underline" href={`/dashboard/roster/students/${s.id}`}>{s.full_name}</Link></td>
                 <td className="px-4 sm:px-5 py-3 text-slate-600">{s.roll_number || '—'}</td>
                 <td className="px-4 sm:px-5 py-3 text-slate-700">{s.school?.name || 'No school'}{s.school?.deleted_at ? <span className="block text-xs text-amber-700">Archived school</span> : s.school?.is_active === false ? <span className="block text-xs text-slate-500">Inactive school</span> : null}</td>
                 <td className="px-4 sm:px-5 py-3 text-slate-700">{s.classroom ? rosterClassLabel(s.classroom) : 'No class'}{s.classroom?.deleted_at ? <span className="block text-xs text-amber-700">Archived class</span> : s.classroom?.is_active === false ? <span className="block text-xs text-slate-500">Inactive class</span> : null}</td>

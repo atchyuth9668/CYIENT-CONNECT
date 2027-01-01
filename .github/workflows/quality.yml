@@ -37,5 +37,6 @@ jobs:
       - uses: actions/setup-node@v4
       - run: npm ci
       - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npx expo export --platform android --output-dir /tmp/cyient-android
       - run: npx expo export --platform ios --output-dir /tmp/cyient-ios

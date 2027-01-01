@@ -10,7 +10,7 @@ import {ISSUE_CATEGORIES, issueCategoryLabel} from '@/lib/issue-categories'
 import {uploadPhotos,uploadResolutionProof,openPhoto} from '@/lib/issue-photos'
 import {PROOF_ACCEPT,validateIssueFiles} from '@/lib/issue-attachment-rules'
 import type {IssueStatus,IssueApprovalHistory} from '@/types/database'
-import {ChevronLeft,ChevronRight,ClipboardList,RefreshCw,Paperclip,Loader2,Plus} from 'lucide-react'
+import {ChevronLeft,ChevronRight,ClipboardList,RefreshCw,Paperclip,Loader2,Plus,LayoutGrid,List,ChevronDown,Clock,MapPin,UserRound} from 'lucide-react'
 
 const steps:Partial<Record<IssueStatus,{label:string;status:IssueStatus;role:string}>>={
  reported:{label:'Inspect',status:'inspected',role:'service_provider'},
@@ -33,7 +33,7 @@ export default function IssuesPage(){
  const [status,setStatus]=useState<IssueStatus|''>('')
  const [page,setPage]=useState(0),[revision,setRevision]=useState(0)
  const [result,setResult]=useState<IssuePage|null>(null),[loading,setLoading]=useState(true),[listError,setListError]=useState(''),[schoolError,setSchoolError]=useState('')
- const [showReport,setShowReport]=useState(false)
+ const [showReport,setShowReport]=useState(false),[cardView,setCardView]=useState(true),[selectedTicket,setSelectedTicket]=useState<string|null>(null)
  const [category,setCategory]=useState(''),[description,setDescription]=useState(''),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[history,setHistory]=useState<Record<string,IssueApprovalHistory[]>>({})
  const [resolving,setResolving]=useState<Issue|null>(null),[proofFiles,setProofFiles]=useState<File[]>([]),[proofError,setProofError]=useState('')
  const resolutionDialog=useRef<HTMLDialogElement>(null)
@@ -47,7 +47,7 @@ export default function IssuesPage(){
   const from=p.get('from')||'',to=p.get('to')||'',resolvedFrom=p.get('resolvedFrom')||'',resolvedTo=p.get('resolvedTo')||'',category=p.get('category')||''
   setScope({...validRange({from,to})?{from,to}:{},...validRange({from:resolvedFrom,to:resolvedTo})?{resolvedFrom,resolvedTo}:{},...(category&&category.length<=120?{category}:{}),...(p.get('open')==='1'?{open:true}:{}),...(p.get('review')==='1'?{review:true}:{}),...(p.get('repair')==='1'?{repair:true}:{})})
  },[isAdmin,isTrainer])
- const scoped=Object.keys(scope).length>0||!!historyTrainer
+ const scoped=Object.values(scope).some(Boolean)||!!historyTrainer
 
  useEffect(()=>{if(resolving&&!resolutionDialog.current?.open)resolutionDialog.current?.showModal()},[resolving])
  function closeResolution(){resolutionDialog.current?.close();setResolving(null);setProofFiles([]);setProofError('')}
@@ -105,10 +105,11 @@ export default function IssuesPage(){
  async function photo(path:string){try{const url=await openPhoto(path);const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.click()}catch(e){setNotice('Error: '+message(e))}}
  const count=result?.count??0,pages=Math.max(1,Math.ceil(count/(result?.pageSize??25)))
  return <div className="space-y-5">
-  <header className="flex flex-wrap justify-between items-center gap-3"><h1>Issue reports</h1><div className="flex gap-2 flex-wrap"><button type="button" className={button} onClick={refresh} disabled={busy}><RefreshCw size={15}/> Refresh</button>{isTrainer&&<button type="button" className="ui-primary" aria-expanded={showReport} disabled={busy} onClick={()=>setShowReport(v=>!v)}><Plus size={16}/> Report issue</button>}</div></header>
+  <header className="flex flex-wrap justify-between items-center gap-3"><div><h1>Service desk</h1><p className="text-sm text-slate-500 mt-1">Issue reports</p></div><div className="flex gap-2 flex-wrap"><button type="button" className={button} onClick={refresh} disabled={busy}><RefreshCw size={15}/> Refresh</button>{isTrainer&&<button type="button" className="ui-primary" aria-expanded={showReport} disabled={busy} onClick={()=>setShowReport(v=>!v)}><Plus size={16}/> Report issue</button>}</div></header>
   {(notice||schoolError)&&<p role="status" className="rounded-lg p-3 bg-slate-100">{notice||schoolError}</p>}
-  <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
-   <div className="grid sm:grid-cols-2 gap-3 max-w-3xl">
+  <div className="enterprise-panel bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
+   <div className="flex flex-wrap gap-2 pb-4 border-b border-slate-100 mb-4" aria-label="Ticket queues">{[{label:'All tickets',key:'all'},{label:'Open',key:'open'},{label:'Awaiting repair',key:'repair'},{label:'Awaiting review',key:'review'},{label:'Overdue',key:'overdue'}].map(q=>{const active=q.key==='all'?!status&&!scope.open&&!scope.repair&&!scope.review&&!scope.overdue:!!scope[q.key as 'open'|'repair'|'review'|'overdue'];return <button key={q.key} type="button" aria-pressed={active} className="queue-tab" onClick={()=>{setStatus('');setScope(s=>({...s,open:q.key==='open'||undefined,repair:q.key==='repair'||undefined,review:q.key==='review'||undefined,overdue:q.key==='overdue'||undefined}));setPage(0);setSelectedTicket(null)}}>{q.label}</button>})}</div>
+   <div className="grid sm:grid-cols-3 gap-3">
     <label className="block text-sm font-medium text-slate-700">School<select className={field+' mt-1'} disabled={busy} value={schoolId} onChange={e=>{setSchoolId(e.target.value);setPage(0)}}><option value="">{isAdmin?'All schools':isTrainer?'All accessible schools':'All active schools'}</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}{s.code?' ('+s.code+')':''}{s.deleted_at?' · Archived':!s.is_active?' · Inactive':''}</option>)}</select></label>
     <label className="block text-sm font-medium text-slate-700">Priority<select className={field+' mt-1'} value={scope.priority||''} onChange={e=>{setScope(s=>({...s,priority:(e.target.value||undefined) as Priority|undefined}));setPage(0)}}><option value="">All priorities</option>{priorities.map(p=><option key={p} value={p}>{p[0].toUpperCase()+p.slice(1)}</option>)}</select></label>
     <label className="block text-sm font-medium text-slate-700">Status<select className={field+' mt-1'} disabled={busy} value={status} onChange={e=>{setStatus(e.target.value as IssueStatus|'');setPage(0)}}><option value="">All statuses</option>{Object.entries(labels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
@@ -119,18 +120,26 @@ export default function IssuesPage(){
   </div>
   {isTrainer&&<form hidden={!showReport} onSubmit={submit} className="bg-white border rounded-xl p-5 space-y-3"><h2 className="font-semibold text-lg">New issue</h2><label className="block">Category<select required className={field} value={category} onChange={e=>setCategory(e.target.value)}><option value="">Choose category</option>{ISSUE_CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label><label className="block">Description<textarea required className={field} value={description} onChange={e=>setDescription(e.target.value)} rows={3}/></label><label className="block">Before photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setFiles(Array.from(e.target.files||[]))} className="block mt-1"/></label><div className="flex gap-2"><button disabled={busy||!schoolId} className="ui-primary">Submit report</button><button type="button" disabled={busy} className="ui-secondary" onClick={()=>setShowReport(false)}>Close</button></div>{!schoolId&&<p className="text-xs text-slate-500">Choose a school first.</p>}</form>}
   <section className="space-y-3" aria-labelledby="issues-heading">
-   <div className="flex items-center justify-between"><h2 id="issues-heading" className="font-semibold text-lg">Reported issues</h2>{result&&<span className="text-sm text-slate-500">{count.toLocaleString('en-IN')} {schoolId||status?'matching':'total'} reports</span>}</div>
-   {listError?<div role="alert" className="p-5 rounded-xl bg-red-50 text-red-700 text-sm">{listError} <button className="underline ml-2" onClick={refresh}>Retry</button></div>:loading?<p role="status" className="rounded-xl border bg-white p-8 text-center text-slate-500">Loading issue reports…</p>:!result?.reports.length?<div className="rounded-xl border bg-white p-10 text-center"><ClipboardList className="mx-auto mb-3 text-slate-400" size={32}/><h3 className="font-semibold text-slate-700">{schoolId||status?'No matching issues':'No issues reported yet'}</h3></div>:result.reports.map(r=>{
+   <div className="flex items-center justify-between gap-3 flex-wrap"><div className="flex items-center gap-2"><h2 id="issues-heading" className="font-semibold text-lg">Reported issues</h2>{result&&<span className="ticket-count">{count.toLocaleString('en-IN')}</span>}</div><div className="flex gap-1 rounded-lg border bg-white p-1"><button className="queue-tab" type="button" aria-label="Card view" aria-pressed={cardView} onClick={()=>{setCardView(true);setSelectedTicket(null)}}><LayoutGrid size={16}/></button><button type="button" className="queue-tab" aria-label="List view" aria-pressed={!cardView} onClick={()=>setCardView(false)}><List size={16}/></button></div></div>
+   {listError?<div role="alert" className="p-5 rounded-xl bg-red-50 text-red-700 text-sm">{listError} <button className="underline ml-2" onClick={refresh}>Retry</button></div>:loading?<p role="status" className="rounded-xl border bg-white p-8 text-center text-slate-500">Loading issue reports…</p>:!result?.reports.length?<div className="rounded-xl border bg-white p-10 text-center"><ClipboardList className="mx-auto mb-3 text-slate-400" size={32}/><h3 className="font-semibold text-slate-700">{schoolId||status?'No matching issues':'No issues reported yet'}</h3></div>:<div className={cardView?"ticket-grid":"space-y-3"}>{result.reports.map(r=>{
     const step=steps[r.status],permitted=step&&(profile.role===step.role||isAdmin)
-    return <article key={r.id} className="bg-white border rounded-xl p-5 space-y-3">
-     <div className="flex justify-between gap-3"><div><p className="font-semibold">{issueCategoryLabel(r.category)}</p><p className="text-sm text-slate-500">{r.school?.name||'School unavailable'}{r.school?.deleted_at?' · Archived':r.school&&!r.school.is_active?' · Inactive':''} · {formatDate(r.created_at)}</p>{r.trainer&&<p className="text-sm text-slate-500">Reported by: {r.trainer.full_name}</p>}</div><span className={'text-xs rounded-full px-3 py-1 h-fit font-medium '+(r.status==='approved'?'bg-emerald-50 text-emerald-700':r.status==='rejected'?'bg-red-50 text-red-700':'bg-indigo-50 text-indigo-700')}>{labels[r.status]}</span></div>
+    const expanded=!cardView||selectedTicket===r.id
+    return <article key={r.id} className={'ticket-card bg-white border rounded-xl p-4 space-y-3 '+(expanded&&cardView?'ticket-expanded':'')}>
+     <div className="flex items-center justify-between gap-2"><span className={'ticket-priority priority-'+(r.priority||'normal')}>{r.priority||'normal'}</span><span title={r.id} className="text-xs text-slate-500 font-mono">#{r.id.slice(0,8).toUpperCase()}</span></div>
+     <div><p className="text-base font-semibold">{issueCategoryLabel(r.category)}</p><p className={expanded?'hidden':'ticket-description'}>{r.description}</p></div>
+     <div className="ticket-meta"><MapPin size={14}/><span>{r.school?.name||'School unavailable'}{r.school?.deleted_at?' · Archived':r.school&&!r.school.is_active?' · Inactive':''}</span></div>
+     <div className="ticket-meta"><Clock size={14}/><span>{formatDate(r.created_at)}{r.due_on?' · Due '+r.due_on:''}</span></div>
+     {r.trainer&&<div className="ticket-meta"><UserRound size={14}/><span>{r.trainer.full_name}</span></div>}
+     <div className="flex gap-2 items-center justify-between flex-wrap border-t border-slate-100 pt-3"><span className={'ticket-state state-'+r.status}>{labels[r.status]}</span>{cardView&&<button type="button" aria-expanded={expanded} onClick={()=>setSelectedTicket(expanded?null:r.id)} className="text-indigo-700 text-sm font-semibold flex items-center gap-1">{expanded?'Close details':'View ticket'}<ChevronDown size={16} className={expanded?'rotate-180':''}/></button>}</div>
+     <div hidden={!expanded} className="space-y-3">
      <IssueTriage issue={r} admin={isAdmin} actorId={profile.id} provider={profile.role==='service_provider'} refresh={refresh}/>
      <p className="whitespace-pre-wrap break-words">{r.description}</p>{r.rejection_reason&&<p className="text-sm text-red-600">Rejection: {r.rejection_reason}</p>}
      <div className="flex flex-wrap gap-2">{(r.before_photo_urls||[]).filter(p=>!p.startsWith('blob:')).map((p,i)=><button key={p} onClick={()=>photo(p)} className="ui-secondary"><Paperclip size={14}/> Before {i+1}</button>)}{(r.after_photo_urls||[]).map((p,i)=><button key={p} onClick={()=>photo(p)} className="ui-secondary"><Paperclip size={14}/> Proof {i+1}{p.toLowerCase().endsWith('.pdf')?' (PDF)':' (photo)'}</button>)}</div>
      {permitted&&<div className="space-y-2"><div className="flex flex-wrap gap-2"><button disabled={busy} className="bg-indigo-600 text-white px-4 py-2 rounded-lg disabled:opacity-50" onClick={()=>transition(r,step.status)}>{step.label}</button><button disabled={busy} className="border border-red-200 text-red-700 px-4 py-2 rounded-lg" onClick={()=>transition(r,'rejected')}>Reject</button></div></div>}
      <button className="text-sm text-slate-600 underline" onClick={()=>viewHistory(r.id)}>View approval history</button>{history[r.id]&&<ul className="text-sm text-slate-600">{history[r.id].length?history[r.id].map(h=><li key={h.id}>{h.action.replaceAll('_',' ')} · {h.actor_role.replaceAll('_',' ')} · {new Date(h.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</li>):<li>No recorded transitions.</li>}</ul>}
+     </div>
     </article>
-   })}
+   })}</div>}
    {result&&count>0&&<div className="flex items-center justify-between gap-3 flex-wrap text-sm text-slate-500"><span>Showing {page*result.pageSize+1}–{Math.min(count,(page+1)*result.pageSize)} of {count}</span><div className="flex gap-2 items-center"><button className={button} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={16}/> Previous</button><span>Page {page+1} of {pages}</span><button className={button} disabled={busy||page+1>=pages} onClick={()=>setPage(p=>p+1)}>Next <ChevronRight size={16}/></button></div></div>}
   </section>
   {resolving&&<dialog ref={resolutionDialog} onCancel={e=>{e.preventDefault();if(!busy)closeResolution()}} aria-labelledby="resolution-title" className="fixed m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xl backdrop:bg-slate-900/50">

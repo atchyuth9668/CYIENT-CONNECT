@@ -14,7 +14,7 @@ const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const optionalDate=z.union([date,z.literal('')])
 const page=z.coerce.number().int().min(0).max(100000)
 const contact=z.object({full_name:z.string().trim().min(1).max(150),phone:z.string().trim().max(25),email:z.string().trim().max(254)})
-const school=z.object({id:id.optional(),name:z.string().trim().min(1).max(200),code:z.string().trim().min(1).max(60),city:z.string().trim().max(150),address:z.string().trim().max(1000),maps_url:z.string().trim().max(4000),geofence_radius_meters:z.number().int().min(10).max(100000),max_gps_accuracy_meters:z.number().int().min(10).max(500),is_active:z.boolean(),trainer:contact.optional()})
+const school=z.object({id:id.optional(),name:z.string().trim().min(1).max(200),code:z.string().trim().min(1).max(60),city:z.string().trim().max(150),region:z.string().trim().max(100).optional(),address:z.string().trim().max(1000),maps_url:z.string().trim().max(4000),geofence_radius_meters:z.number().int().min(10).max(100000),max_gps_accuracy_meters:z.number().int().min(10).max(500),is_active:z.boolean(),trainer:contact.optional()})
 const staff=contact.extend({id,school_id:optionalId,role:z.literal('trainer'),is_active:z.boolean()})
 const provider=contact.extend({id:id.optional(),is_active:z.boolean()})
 const operation=z.discriminatedUnion('action',[
@@ -45,7 +45,7 @@ export async function GET(req:NextRequest){return admin(req,async()=>{
  switch(p('action')){
   case 'directory':{
    const data=await getDirectory()
-   const school=(s:School)=>({id:s.id,name:s.name,code:s.code,city:s.city,address:s.address,maps_url:s.maps_url,geofence_radius_meters:s.geofence_radius_meters,max_gps_accuracy_meters:s.max_gps_accuracy_meters,is_active:s.is_active,deleted_at:s.deleted_at})
+   const school=(s:School)=>({id:s.id,name:s.name,code:s.code,city:s.city,region:s.region,address:s.address,maps_url:s.maps_url,geofence_radius_meters:s.geofence_radius_meters,max_gps_accuracy_meters:s.max_gps_accuracy_meters,is_active:s.is_active,deleted_at:s.deleted_at})
    const person=(s:StaffProfile)=>({id:s.id,full_name:s.full_name,email:s.email,phone:s.phone,school_id:s.school_id,role:s.role,is_active:s.is_active,deleted_at:s.deleted_at,has_login:!!s.user_id})
    return {schools:data.schools.map(school),archivedSchools:data.deletedSchools.map(school),staff:data.staff.filter(s=>['trainer','service_provider'].includes(s.role)).map(person),archivedStaff:data.deletedStaff.filter(s=>s.role==='trainer').map(person)}
   }

@@ -3,6 +3,24 @@ module.exports = ({config}) => {
   const pilot = process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT === '1';
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || config.extra?.eas?.projectId;
   if (projectId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) throw new Error('Invalid EAS project ID');
+  const androidPackage = pilot ? 'com.cyientconnect.mobile.pilot' : config.android?.package;
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+  if (googleServicesFile) {
+    const fs = require('node:fs');
+    let firebase;
+    try { firebase = JSON.parse(fs.readFileSync(googleServicesFile, 'utf8')); }
+    catch { throw new Error('Google services configuration is missing or malformed'); }
+    const androidClient = firebase.client?.find(client => client.client_info?.android_client_info?.package_name === androidPackage);
+    if (!androidClient) {
+      throw new Error('Google services configuration does not match the Android package');
+    }
+    if (pilot && (firebase.project_info?.project_id !== 'cyient-connect' ||
+        String(firebase.project_info?.project_number) !== '893845951395' ||
+        androidClient.client_info?.mobilesdk_app_id !== '1:893845951395:android:784b3f75f05a4c03470016' ||
+        !androidClient.api_key?.some(key => typeof key.current_key === 'string' && key.current_key.length > 0))) {
+      throw new Error('Google services configuration does not match the approved CYIENT Connect Firebase project');
+    }
+  }
   const pilotOTA = pilot && process.env.EXPO_PUBLIC_CYIENT_EAS_UPDATES === '1';
   if (pilotOTA && !projectId) throw new Error('Expo project ID is required for pilot updates');
   if (pilotOTA) {
@@ -21,7 +39,7 @@ module.exports = ({config}) => {
     android: {
       ...config.android,
       ...(pilot ? {package: 'com.cyientconnect.mobile.pilot'} : {}),
-      ...(process.env.GOOGLE_SERVICES_JSON ? {googleServicesFile: process.env.GOOGLE_SERVICES_JSON} : {}),
+      ...(googleServicesFile ? {googleServicesFile} : {}),
       allowBackup: false,
       blockedPermissions: [
         'android.permission.SYSTEM_ALERT_WINDOW',

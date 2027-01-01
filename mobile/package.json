@@ -1,6 +1,6 @@
 {
   "name": "cyient-connect-mobile",
-  "version": "2.8.0",
+  "version": "2.9.1",
   "private": true,
   "main": "expo/AppEntry",
   "scripts": {
@@ -20,6 +20,7 @@
     "@react-native-community/datetimepicker": "9.2.1",
     "@supabase/supabase-js": "^2.120.1",
     "expo": "58.1.5",
+    "expo-background-task": "58.0.16",
     "expo-camera": "58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
@@ -34,6 +35,7 @@
     "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "58.0.7",
+    "expo-task-manager": "58.0.17",
     "expo-updates": "~58.0.25",
     "react": "19.3.0",
     "react-native": "0.88.2",

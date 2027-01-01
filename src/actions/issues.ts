@@ -27,7 +27,18 @@ export async function updateIssueStatus(issueId:string,status:IssueReport['statu
       validateResolutionProofPaths(afterPhotos,issue.school_id,profile.user_id,issueId)
     }else if(afterPhotos?.length)throw new Error('Resolution proof can only be attached when resolving an issue.')
     const {error}=await supabase.rpc('transition_issue',{issue_id:issueId,next_status:status,rejection:rejectionReason||null,resolution_photos:afterPhotos||null})
-    if(error) throw new Error(error.message)
+    if(error){
+      // A mobile worker may have lost the successful response. Recognize only
+      // the exact original proof and resolving actor, never another user's transition.
+      if(status==='resolved'&&afterPhotos){
+        const [current,history]=await Promise.all([
+          supabase.from('issue_reports').select('after_photo_urls').eq('id',issueId).is('deleted_at',null).maybeSingle(),
+          supabase.from('issue_approval_history').select('id').eq('issue_report_id',issueId).eq('actor_id',profile.id).eq('action','resolved').limit(1),
+        ])
+        if(!current.error&&!history.error&&history.data?.length&&JSON.stringify(current.data?.after_photo_urls)===JSON.stringify(afterPhotos))return {success:true}
+      }
+      throw new Error(error.message)
+    }
     return {success:true}
   } catch(e) {return {success:false,error:e instanceof Error?e.message:String(e)}}
 }

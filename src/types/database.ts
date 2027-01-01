@@ -26,6 +26,7 @@ export interface School {
   name: string
   code: string
   city?: string | null
+  region?: string | null
   maps_url?: string | null
   address?: string | null
   latitude: number
