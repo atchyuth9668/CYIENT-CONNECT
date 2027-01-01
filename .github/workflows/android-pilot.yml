@@ -5,6 +5,7 @@ on:
     paths-ignore:
       - .github/workflows/android-pilot.yml
       - .github/workflows/android-native-smoke.yml
+      - .github/workflows/android-promote.yml
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,83 @@
+name: Publish verified Android candidate
+on:
+  push:
+    branches: [android-pilot]
+    paths: [.github/workflows/android-promote.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: android-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/android-pilot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_RUN: '53086269775'
+      QUALITY_RUN: '53086275246'
+      CANDIDATE_SHA: d009a5fb98d7ebd6cfbe3096ec51c17c65b34bcc
+      CANDIDATE_BRANCH: phase-3-enterprise-readiness
+      CANDIDATE_ARTIFACT: '18381225604'
+      VERSION: '2.9.2'
+      VERSION_CODE: '14'
+      PREVIOUS_VERSION: '2.9.1'
+    steps:
+      - name: Verify exact candidate and quality gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN")"
+          jq -e --arg sha "$CANDIDATE_SHA" --arg branch "$CANDIDATE_BRANCH" '.head_sha == $sha and .head_branch == $branch and .status == "completed" and .conclusion == "success" and .event == "push"' <<< "$candidate" >/dev/null
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100")"
+          jq -e 'any(.jobs[]; .name == "assemble" and .conclusion == "success") and any(.jobs[]; .name == "native-smoke / native-smoke" and .conclusion == "success")' <<< "$jobs" >/dev/null
+          quality="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALITY_RUN")"
+          jq -e --arg sha "$CANDIDATE_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' <<< "$quality" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANDIDATE_ARTIFACT" | jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" '.name == "CYIENT-Connect-Android-Pilot" and .expired == false and .workflow_run.head_sha == $sha and (.workflow_run.id|tostring) == $run' >/dev/null
+          echo "Candidate signature, Android emulator upgrade, and quality checks passed."
+      - uses: actions/download-artifact@v4
+        with:
+          name: CYIENT-Connect-Android-Pilot
+          path: release
+          run-id: ${{ env.CANDIDATE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify checksum and permanent signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat release/signing-mode.txt)" = permanent
+          expected="$(awk 'NR==1 {print $1}' release/SHA256SUMS.txt)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          actual="$(sha256sum release/CYIENT-Connect-Pilot.apk | awk '{print $1}')"
+          test "$expected" = "$actual"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          if [ ! -x "$tools/apksigner" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;37.0.0"
+          fi
+          "$tools/aapt" dump badging release/CYIENT-Connect-Pilot.apk > /tmp/cyient-apk-info.txt
+          grep -F "package: name='com.cyientconnect.mobile.pilot' versionCode='$VERSION_CODE' versionName='$VERSION'" /tmp/cyient-apk-info.txt
+          curl --fail --location --retry 3 -o /tmp/cyient-previous.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v$PREVIOUS_VERSION/CYIENT-Connect.apk"
+          cert() {
+            "$tools/apksigner" verify --print-certs "$1" | grep -F 'certificate SHA-256 digest:' | sort
+          }
+          prior_cert="$(cert /tmp/cyient-previous.apk)"
+          candidate_cert="$(cert release/CYIENT-Connect-Pilot.apk)"
+          test -n "$prior_cert"
+          test "$prior_cert" = "$candidate_cert"
+          echo "APK hash, version, package and previous public signing certificate match."
+      - name: Publish verified artifact without rebuilding
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="android-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting."
+            exit 0
+          fi
+          mv release/CYIENT-Connect-Pilot.apk release/CYIENT-Connect.apk
+          (cd release && sha256sum CYIENT-Connect.apk > SHA256SUMS.txt)
+          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "CYIENT Connect $VERSION" --notes "Verified pilot update: privacy-safe recovery diagnostics and role navigation improvements. Signed in-place upgrade from v2.9.1 passed on Android emulator. Production data and signing identity are unchanged. Enterprise rollout remains subject to further acceptance testing." --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
