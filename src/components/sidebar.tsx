@@ -17,14 +17,16 @@ export const navItems = [
   { name: 'Lab inventory', href: '/dashboard/inventory', icon: Boxes, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Curriculum', href: '/dashboard/curriculum', icon: BookOpen, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Student assessments', href: '/dashboard/assessments', icon: Award, roles: ['admin','trainer'], group: 'Operations' },
-  { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin'], group: 'Operations' },
+  { name: 'Trainer attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['admin','regional_manager'], group: 'Operations' },
   { name: 'My Attendance', href: '/dashboard/attendance', icon: ClipboardCheck, roles: ['trainer'], group: 'Operations' },
   { name: 'Student attendance', href: '/dashboard/students', icon: UsersRound, roles: ['admin','trainer'], group: 'Operations' },
+  { name: 'Approval centre', href: '/dashboard/approvals', icon: ClipboardCheck, roles: ['admin','regional_manager'], group: 'Operations' },
   { name: 'Leave requests', href: '/dashboard/leave', icon: CalendarDays, roles: ['admin','trainer'], group: 'Operations' },
   { name: 'Issue reports', href: '/dashboard/issues', icon: ClipboardList, roles: ['admin','trainer','service_provider'], group: 'Operations' },
   { name: 'Notifications', href: '/dashboard/notifications', icon: Bell, roles: ['admin','trainer','service_provider','school_coordinator','regional_manager'], group: 'Workspace' },
   { name: 'Account settings', href: '/dashboard/settings', icon: Settings, roles: ['admin','trainer','service_provider','school_coordinator','regional_manager'], group: 'Workspace' },
   { name: 'Scheduled reports', href: '/dashboard/scheduled-reports', icon: CalendarClock, roles: ['admin','school_coordinator','regional_manager'], group: 'Reporting' },
+  { name: 'Trainer scorecards', href: '/dashboard/reports/scorecards', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
   { name: 'Reports', href: '/dashboard/reports', icon: BarChart3, roles: ['admin'], group: 'Reporting' },
 ]
 export function activeNavigation(pathname: string, role: Role) {
@@ -41,7 +43,8 @@ export function Sidebar({ role = 'trainer' }: { role?: Role }) {
   const groups = [...new Set(available.map(item => item.group))]
   const mobilePaths=role==='trainer'?['/dashboard','/dashboard/attendance','/dashboard/students','/dashboard/issues']:role==='service_provider'?['/dashboard','/dashboard/issues','/dashboard/notifications','/dashboard/settings']:role==='admin'?['/dashboard','/dashboard/schools','/dashboard/attendance','/dashboard/issues']:['/dashboard','/dashboard/scheduled-reports','/dashboard/notifications','/dashboard/settings']
   const shortNames:Record<string,string>={'/dashboard':'Home','/dashboard/attendance':'Attendance','/dashboard/students':'Sessions','/dashboard/issues':'Issues','/dashboard/schools':'Schools','/dashboard/notifications':'Inbox','/dashboard/settings':'Account','/dashboard/reports':'Reports','/dashboard/scheduled-reports':'Reports'}
-  useEffect(()=>{setOpen(false);setSearch('');setExpanded(v=>({...v,[active.group]:true}))},[pathname,active.group])
+  const [lastPath,setLastPath]=useState(pathname)
+  if(lastPath!==pathname){setLastPath(pathname);setOpen(false);setSearch('');setExpanded(v=>({...v,[active.group]:true}))}
   useEffect(()=>{
     const el=dialog.current;if(!el)return
     if(open&&!el.open)el.showModal()

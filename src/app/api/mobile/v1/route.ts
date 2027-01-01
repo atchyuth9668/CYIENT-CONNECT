@@ -1,3 +1,5 @@
+import {getScorecardSchools,getTrainerScorecards} from '@/actions/scorecards'
+import {getApprovals,getApprovalProof,getIssueApprovalProof,decideApproval} from '@/actions/approvals'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withMobileAuth, getAuthenticatedStaff, StaffAccessError } from '@/lib/server-supabase'
@@ -10,7 +12,7 @@ import { istToday } from '@/lib/student-analytics'
 import {getAttendanceMonth,submitRegularization,reviewRegularization} from '@/actions/attendance-policy'
 import {getInbox,markInboxRead,getAssets,getAssessments,getOperationsClasses,getOperationsStudents,recordAssessment,setPushDevice,getAssetHistory,saveAsset,importRoster,promoteRoster,getPromotionHistory,getTriageProviders,saveTriage} from '@/actions/operations'
 import {assessmentInput,assetInput,importInput,promotionInput,triageInput,parseRosterCsv} from '@/lib/operations'
-import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots,getOversightAccounts,getOversightSchools,saveOversightAccount,resetOversightLogin,saveCurriculum} from '@/actions/expansion'
+import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getSchoolSummaries,getReportSnapshots,getOversightAccounts,getOversightSchools,saveOversightAccount,resetOversightLogin,setRegionalScope,setRegionalApprovalAccess,reportEmailPreference,saveCurriculum} from '@/actions/expansion'
 import {isOversight,advanceInput,oversightInput,curriculumInput} from '@/lib/expansion'
 import { buildWorkQueue } from '@/lib/work-queue'
 
@@ -28,10 +30,14 @@ const mutation=z.discriminatedUnion('action',[
  z.object({action:z.literal('save_triage'),input:triageInput}),
  z.object({action:z.literal('save_oversight'),input:oversightInput}),
  z.object({action:z.literal('reset_oversight'),id}),
+ z.object({action:z.literal('set_regional_scope'),id,region:z.string().trim().min(1).max(100).nullable()}),
+ z.object({action:z.literal('set_regional_approval_access'),id,enabled:z.boolean()}),
+ z.object({action:z.literal('report_email_preference'),enabled:z.boolean()}),
  z.object({action:z.literal('advance_curriculum'),input:advanceInput}),
  z.object({action:z.literal('report_issue'),schoolId:id,category:z.string().max(100),description:z.string().trim().min(1).max(5000),photos:z.array(z.string().max(300)).max(5),requestId:id}),
  z.object({action:z.literal('transition_issue'),issueId:id,status:z.enum(['inspected','resolved','pending_teacher_approval','pending_admin_approval','approved','rejected']),reason:z.string().max(1000).optional(),photos:z.array(z.string().max(300)).max(5).optional()}),
  z.object({action:z.literal('request_leave'),schoolId:id,start:day,end:day,reason:z.string().trim().min(1).max(1000),requestId:id}),
+ z.object({action:z.literal('decide_approval'),kind:z.enum(['leave','regularization','issue']),id,approve:z.boolean(),note:z.string().max(1000)}),
  z.object({action:z.literal('review_leave'),id,reject:z.boolean(),reason:z.string().max(1000)}),
  z.object({action:z.literal('request_regularization'),id,school:id,day,category:z.enum(['late_arrival','early_departure','missed_in','missed_out','missed_both','multiple_exceptions','gps_technical','official_duty']),reason:z.string().trim().min(1).max(1000),start:z.string().regex(/^\d{2}:\d{2}$/),end:z.string().regex(/^\d{2}:\d{2}$/),proof:z.string().max(300).nullable()}),
  z.object({action:z.literal('review_regularization'),id,approve:z.boolean(),note:z.string().max(1000)}),
@@ -51,15 +57,24 @@ async function authorized(req:NextRequest,work:()=>Promise<unknown>){
 export async function GET(req:NextRequest){return authorized(req,async()=>{
  const action=req.nextUrl.searchParams.get('action'), param=(name:string)=>req.nextUrl.searchParams.get(name)||''
  const {profile,supabase}=await getAuthenticatedStaff(true)
- if(isOversight(profile.role)&&!['profile','inbox','school_summary','report_snapshots'].includes(action||''))throw new StaffAccessError('Oversight access only.',403)
+ if(isOversight(profile.role)&&!['profile','inbox','school_summary','report_snapshots','report_email_preference',...(profile.role==='regional_manager'?['approvals','approval_proof','issue_approval_proof']:[])].includes(action||''))throw new StaffAccessError('Oversight access only.',403)
  switch(action){
   case 'oversight_accounts':return {accounts:await getOversightAccounts(),schools:await getOversightSchools()}
   case 'asset_qr':return findAssetByQr(param('label'))
  case 'curriculum':return getCurriculum(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0),param('archived')==='true')
  case 'curriculum_sessions':return curriculumSessions(id.parse(param('schoolId')),id.parse(param('classId')),z.coerce.number().int().parse(param('year')),page.parse(param('page')||0))
  case 'school_summary':return getSchoolSummaries(param('from'),param('to'))
- case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
- case 'profile':return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id}
+ case 'report_email_preference':return reportEmailPreference()
+  case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
+ case 'profile':{
+   const admin=profile.role==='admin'
+   let regionalApprover=false
+   if(profile.role==='regional_manager'){
+    const {data}=await supabase.from('regional_manager_scopes').select('can_approve').eq('staff_id',profile.id).maybeSingle()
+    regionalApprover=data?.can_approve===true
+   }
+   return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id,phase2:{approvals:admin||regionalApprover,scorecards:admin,regionalScope:admin,regionalApprovals:admin,reportEmail:process.env.REPORT_EMAIL_ENABLED==='true'}}
+  }
   case 'attendance':return getTrainerAttendanceWorkspace()
   case 'schools':return getIssueSchools()
   case 'classes':{
@@ -79,6 +94,11 @@ export async function GET(req:NextRequest){return authorized(req,async()=>{
   case 'issues':return getIssueReports(param('schoolId')?id.parse(param('schoolId')):undefined,undefined,page.parse(param('page')||0))
   case 'leave':{if(profile.role==='service_provider')throw new StaffAccessError('Leave access required.',403);const {data,error,count}=await supabase.from('leave_requests').select('id,start_date,end_date,reason,status,school:schools(name),trainer:staff_profiles!leave_requests_trainer_id_fkey(full_name)',{count:'exact'}).is('deleted_at',null).order('created_at',{ascending:false}).order('id').range(page.parse(param('page')||0)*50,page.parse(param('page')||0)*50+49);if(error)throw error;return {rows:data,count:count||0,pageSize:50}}
   case 'regularizations':return getAttendanceMonth(param('month')||istToday().slice(0,7),param('schoolId'))
+  case 'scorecard_schools':return getScorecardSchools()
+  case 'trainer_scorecards':return getTrainerScorecards(id.parse(param('schoolId')),param('month'))
+  case 'approvals':return getApprovals(z.enum(['leave','regularization','issue']).parse(param('kind')),page.parse(param('page')||0))
+  case 'issue_approval_proof':return {url:await getIssueApprovalProof(id.parse(param('id')),z.coerce.number().int().min(0).max(9).parse(param('index')))}
+  case 'approval_proof':return {url:await getApprovalProof(id.parse(param('id')))}
   case 'inbox':return getInbox(page.parse(param('page')||0))
   case 'inventory':return getAssets(id.parse(param('schoolId')),page.parse(param('page')||0),param('archived')==='true',z.string().max(80).parse(param('search')))
   case 'asset_history':return getAssetHistory(id.parse(param('schoolId')),id.parse(param('assetId')))
@@ -103,7 +123,7 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
  const body=mutation.parse(input)
  const {profile}=await getAuthenticatedStaff(true)
  if(['save_asset','save_curriculum','preview_roster','import_roster','promote_roster','save_triage','save_oversight','reset_oversight'].includes(body.action)&&profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403)
- if(isOversight(profile.role)&&!['mark_inbox','push_device'].includes(body.action))throw new StaffAccessError('Oversight access only.',403)
+ if(isOversight(profile.role)&&!['mark_inbox','push_device','report_email_preference',...(profile.role==='regional_manager'?['decide_approval']:[])].includes(body.action))throw new StaffAccessError('Oversight access only.',403)
  switch(body.action){
   case 'save_asset':return saveAsset(body.input)
   case 'save_curriculum':return saveCurriculum(body.input)
@@ -112,11 +132,15 @@ export async function POST(req:NextRequest){return authorized(req,async()=>{
   case 'promote_roster':return promoteRoster(body.input)
   case 'save_triage':return saveTriage(body.input)
   case 'save_oversight':return saveOversightAccount(body.input)
+  case 'set_regional_scope':return setRegionalScope(body.id,body.region)
+  case 'set_regional_approval_access':return setRegionalApprovalAccess(body.id,body.enabled)
+  case 'report_email_preference':return reportEmailPreference(body.enabled)
   case 'reset_oversight':return resetOversightLogin(body.id)
   case 'advance_curriculum':return advanceCurriculum(body.input)
   case 'report_issue':return submitIssueReport('',body.schoolId,body.category,body.description,body.photos,body.requestId)
   case 'transition_issue':return updateIssueStatus(body.issueId,body.status,'','',body.status,undefined,body.reason,body.photos)
   case 'request_leave':return submitLeaveRequest('',body.schoolId,body.start,body.end,body.reason,body.requestId)
+  case 'decide_approval':return decideApproval(body.kind,body.id,body.approve,body.note)
   case 'review_leave':return approveLeaveRequest(body.id,'',body.reject,body.reason)
   case 'request_regularization':return submitRegularization(body)
   case 'review_regularization':return reviewRegularization(body.id,body.approve,body.note)

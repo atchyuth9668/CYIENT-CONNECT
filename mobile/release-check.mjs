@@ -1,5 +1,7 @@
-import {readFileSync} from 'node:fs'
+import {readFileSync,existsSync} from 'node:fs'
 const mode=process.argv.includes('--production')?'production':'preview'
+const localEnv=new URL('./.env.local',import.meta.url)
+if(process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT==='1'||(existsSync(localEnv)&&/^EXPO_PUBLIC_CYIENT_ANDROID_PILOT=1$/m.test(readFileSync(localEnv,'utf8')))){console.error('Personal Android pilot cannot be submitted to EAS. Remove the generated .env.local first.');process.exit(1)}
 const productionRef='fhjbbcoqyefetqpggnvo'
 const must=['EXPO_PUBLIC_SUPABASE_URL','EXPO_PUBLIC_SUPABASE_ANON_KEY','EXPO_PUBLIC_API_URL','EXPO_PUBLIC_EAS_PROJECT_ID']
 const missing=must.filter(k=>!process.env[k]||/YOUR_|placeholder|example\.|invalid/i.test(process.env[k]))

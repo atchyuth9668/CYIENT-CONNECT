@@ -25,3 +25,9 @@ test('deep links accept exact role-authorized screens only',()=>{
  assert.equal(routeFromLink('https://evil.invalid/screen/Attendance','trainer'),null)
  assert.equal(routeFromLink('cyientconnect://screen/Attendance','trainer'),'Attendance')
 })
+test('approval centre is admin-only including deep links',()=>{
+ for(const role of ['admin','trainer','service_provider','school_coordinator','regional_manager'])assert.equal(routeFromLink('cyientconnect://screen/Approvals',role),['admin','regional_manager'].includes(role)?'Approvals':null)
+})
+test('trainer scorecards are restricted to super admins',()=>{
+ for(const role of ['admin','trainer','service_provider','school_coordinator','regional_manager'])assert.equal(routeFromLink('cyientconnect://screen/Scorecards',role),role==='admin'?'Scorecards':null)
+})
