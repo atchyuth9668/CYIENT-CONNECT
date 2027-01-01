@@ -19,6 +19,15 @@ Official guidance: https://supabase.com/docs/guides/platform/backups and https:/
 ## Phase 3 acceptance evidence (1 January 2027 IST)
 - Main merge `481276cca0f37c16e2a3251a417278088069d731`, Vercel reported successful. Live health returned {"status":"ok"}; anonymous mobile profile and admin directory returned "Sign in first."
 - Android 2.9.2 release workflow 53087824530 passed, published exact signed artifact. Owner confirmed physical in-place update and app operation.
-- Hosted staging rollback-only MFA fixture: verified administrator AAL1 denied access to student rows, AAL2 permitted access to all 5,000 synthetic students; synthetic identity rolled back. Production has one enrolled administrator. Real private-window authentication and recovery test still pending; no new live access policy imposed.
+- Hosted staging rollback-only MFA fixture: verified administrator AAL1 denied access to student rows, AAL2 permitted access to all 5,000 synthetic students; synthetic identity rolled back. Production has one enrolled administrator. Owner later confirmed real private-window MFA authentication; recovery exercise still pending; no new live access policy imposed.
 - New storage export tests: 102 synthetic files via pagination and folder recursion, hash corruption rejected, changing inventory rejected. PowerShell wrapper has not been executed on the owner's Windows PC; actual hosted recovery and production backup remain open.
 - Sentry account/SDK activation, independent penetration test, complete authenticated production-like capacity test and off-site restore acceptance still required before enterprise go-live.
+
+### Independent offline integrity verification
+After creating the backup, run the following command on the same encrypted PC (or after copying to a second approved encrypted destination):
+
+```powershell
+node scripts/verify-backup.mjs staging 'E:\CYIENT-Encrypted-Backups\CYIENT-staging-<timestamp>'
+```
+
+Use `production` only for a production backup. The check rejects incomplete markers, wrong project/environment, missing or duplicate manifest entries, corrupt archives, missing/extra objects and symlinked files. It outputs only counts and integrity status, does not access the network, does not expose contents, and deliberately returns `restoreVerified:false`. The original archive list validation is not a restore. A successful restore into an isolated approved target is still required.
