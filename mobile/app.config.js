@@ -1,6 +1,21 @@
 // Expo continuous native generation. The private personal pilot is a distinct app.
 module.exports = ({config}) => {
   const pilot = process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT === '1';
+  // This isolated smoke binary contains no workspace screen or database login.
+  if (process.env.EXPO_PUBLIC_CYIENT_SENTRY_TEST === '1') {
+    if (pilot || process.env.EXPO_PUBLIC_CYIENT_EAS_UPDATES === '1' || process.env.GOOGLE_SERVICES_JSON)
+      throw new Error('Monitoring harness cannot use production pilot or Firebase configuration');
+    return {
+      name: 'CYIENT Monitoring QA', slug: 'cyient-monitoring-qa', version: config.version,
+      orientation: 'portrait', userInterfaceStyle: 'light', icon: config.icon,
+      android: {package:'com.cyientconnect.mobile.monitoring',versionCode:14,allowBackup:false,
+        blockedPermissions:['android.permission.ACCESS_FINE_LOCATION','android.permission.ACCESS_COARSE_LOCATION','android.permission.ACCESS_BACKGROUND_LOCATION','android.permission.RECORD_AUDIO','android.permission.CAMERA','android.permission.READ_CONTACTS','android.permission.POST_NOTIFICATIONS','android.permission.REQUEST_INSTALL_PACKAGES']},
+      ios:{bundleIdentifier:'com.cyientconnect.mobile.monitoring',buildNumber:'14'},
+      plugins:[['@sentry/react-native/expo',{organization:'cyient-connect',project:'cyient-connect-mobile-staging',disableAutoUpload:true}]],
+      updates:{enabled:false},extra:{monitoringHarness:true},
+    };
+  }
+
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || config.extra?.eas?.projectId;
   if (projectId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) throw new Error('Invalid EAS project ID');
   const androidPackage = pilot ? 'com.cyientconnect.mobile.pilot' : config.android?.package;

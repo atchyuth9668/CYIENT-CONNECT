@@ -1,0 +1,122 @@
+name: Synthetic Sentry Android staging smoke
+on:
+  push:
+    branches: [phase-3-sentry-staging]
+permissions:
+  contents: read
+jobs:
+  staging-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/*.test.mjs
+      - name: Install Android SDK dependencies
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"
+      - name: Build isolated synthetic QA app
+        env:
+          EXPO_PUBLIC_CYIENT_SENTRY_TEST: '1'
+          EXPO_PUBLIC_SENTRY_STAGING_DSN: ${{ secrets.CYIENT_SENTRY_STAGING_DSN }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          SENTRY_DISABLE_NATIVE_AUTO_UPLOAD: 'true'
+          EXPO_NO_DOTENV: '1'
+        run: |
+          node -e 'const d=process.env.EXPO_PUBLIC_SENTRY_STAGING_DSN;if(!/^https:\/\/[a-z0-9]{32}@o4512701684383744\.ingest\.us\.sentry\.io\/4512701686677504$/.test(d||"")) throw Error("Missing approved staging DSN")'
+          node -e 'const fs=require("fs");const p=require("./package.json");p.main="./monitoringStagingEntry.tsx";fs.writeFileSync("package.json",JSON.stringify(p,null,2))'
+          npx expo prebuild --clean --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64
+      - name: Boot Android test emulator
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/cyient-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cyient-avds"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          adb start-server
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n cyient-smoke -k "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/cyient-smoke.avd" --force
+          test -f "$ANDROID_AVD_HOME/cyient-smoke.avd/config.ini"
+          if [ ! -f "$ANDROID_AVD_HOME/cyient-smoke.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/cyient-smoke.avd" > "$ANDROID_AVD_HOME/cyient-smoke.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx cyient-smoke
+          nohup "$ANDROID_HOME/emulator/emulator" -avd cyient-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/cyient-emulator.log 2>&1 &
+          timeout 300 adb wait-for-device || { cat /tmp/cyient-emulator.log; exit 1; }
+          for i in {1..120}; do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" || { cat /tmp/cyient-emulator.log; exit 1; }
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          # Allow the freshly booted launcher and system services to settle before install.
+          sleep 20
+      - name: Verify JS capture and native crash recovery
+        run: |
+          app=com.cyientconnect.mobile.monitoring
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep -F "package: name='$app'"
+          adb install "$apk"
+          adb shell am start -W -n "$app/.MainActivity"
+          dump() {
+            adb shell rm -f /sdcard/cyient-monitor.xml
+            adb shell uiautomator dump /sdcard/cyient-monitor.xml >/dev/null 2>&1 && adb shell cat /sdcard/cyient-monitor.xml > /tmp/cyient-monitor.xml
+          }
+          wait_text() {
+            for i in {1..30}; do
+              if dump && grep -qi "$1" /tmp/cyient-monitor.xml; then return 0; fi
+              sleep 3
+            done
+            echo "Expected QA status not observed: $1"; return 1
+          }
+          tap_text() {
+            dump
+            read -r x y < <(python3 -c 'import xml.etree.ElementTree as E,re,sys; n=next(n for n in E.parse("/tmp/cyient-monitor.xml").iter("node") if sys.argv[1].lower() in (n.get("text","")+" "+n.get("content-desc","")).lower()); x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds",""))); print((x1+x2)//2,(y1+y2)//2)' "$1")
+            adb shell input tap "$x" "$y"
+          }
+          wait_text "Staging telemetry only"
+          tap_text "Send synthetic JS error"
+          wait_text "Synthetic JS flushed"
+          grep -oE 'Synthetic JS flushed [a-f0-9]{32}' /tmp/cyient-monitor.xml
+          tap_text "Trigger synthetic native crash"
+          for i in {1..30}; do
+            if ! adb shell pidof "$app" >/dev/null; then break; fi
+            sleep 2
+          done
+          if adb shell pidof "$app" >/dev/null; then echo "Expected native crash did not terminate process"; exit 1; fi
+          echo "Synthetic native crash terminated QA process."
+          adb shell am start -W -n "$app/.MainActivity"
+          wait_text "Staging telemetry only"
+          tap_text "Flush recovered events"
+          wait_text "Recovered queue flushed"
+          echo "Native crash recovery and SDK queue flush observed. Dashboard receipt must be verified separately."

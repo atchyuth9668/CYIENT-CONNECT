@@ -1,0 +1,7 @@
+# Phase 3 — isolated native monitoring verification
+
+The test-only branch builds a separate app, `com.cyientconnect.mobile.monitoring`. It does not import the workspace, log in, use the production database, enable OTA, use Firebase, or use the permanent release signing key. The GitHub workflow does not publish an APK or upload its contents. Its only additional configuration is the staging DSN stored in GitHub Actions. No Sentry management token is required. Automatic debug/source-map uploads are disabled.
+
+The JS event allowlist drops original error text, identity, request headers, breadcrumbs, stack and other context. Native Android crash reporting may bypass this JavaScript filter; therefore the real native SDK is tested only in the synthetic harness. Server-side Sentry scrubbing and IP storage prevention are configured; inspect the actual received native event and review residual device/context metadata before any production integration. Do not use real user, student, credential or school information in this test.
+
+The workflow checks receipt of a synthetic JavaScript error, triggers a synthetic native crash in the harness, verifies process termination and restarts the harness to submit the pending event. The Sentry dashboard must separately confirm receipt and privacy review; passing an emulator test is not proof that a native report has reached Sentry. Production activation, production release and alert delivery require separate verification.
