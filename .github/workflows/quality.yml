@@ -23,6 +23,18 @@ jobs:
       - run: npm test
       - run: npm run test:db
       - run: npm run build
+      - name: Runtime liveness and anonymous access isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm start -- -H 127.0.0.1 -p 3073 > /tmp/cyient-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:3073/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          CYIENT_SMOKE_URL=http://127.0.0.1:3073 node scripts/phase3-smoke.mjs
   mobile:
     runs-on: ubuntu-latest
     defaults:

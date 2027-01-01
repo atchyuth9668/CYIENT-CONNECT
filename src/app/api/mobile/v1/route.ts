@@ -1,3 +1,4 @@
+import {createApiDiagnostics} from '@/lib/api-diagnostics'
 import {getScorecardSchools,getTrainerScorecards} from '@/actions/scorecards'
 import {getApprovals,getApprovalProof,getIssueApprovalProof,decideApproval} from '@/actions/approvals'
 import { NextRequest, NextResponse } from 'next/server'
@@ -16,7 +17,6 @@ import {findAssetByQr,getCurriculum,curriculumSessions,advanceCurriculum,getScho
 import {isOversight,advanceInput,oversightInput,curriculumInput} from '@/lib/expansion'
 import { buildWorkQueue } from '@/lib/work-queue'
 
-const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
 const id=z.string().uuid()
 const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const page=z.coerce.number().int().min(0).max(100000)
@@ -49,6 +49,8 @@ const mutation=z.discriminatedUnion('action',[
  z.object({action:z.literal('save_session'),input:z.object({id,schoolId:id,classId:id,date:day,duration:z.number().int().min(1).max(1440),topic:z.string().trim().min(1).max(250),remarks:z.string().max(2000),marks:z.array(z.object({student_id:id,status:z.enum(['present','late','absent'])})).min(1).max(2500),editing:z.boolean(),expectedUpdatedAt:z.string().nullable()})}),
 ])
 async function authorized(req:NextRequest,work:()=>Promise<unknown>){
+ const diagnostic=createApiDiagnostics('mobile-workspace')
+ const reply=(data:unknown,status=200)=>{diagnostic.failure(status);return NextResponse.json(data,{status,headers:diagnostic.headers})}
  const token=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9._-]{20,8192})$/i)?.[1]
  if(!token)return reply({error:'Sign in first.'},401)
  try{return await withMobileAuth(token,async()=>{await getAuthenticatedStaff(true);return reply(await work())})}

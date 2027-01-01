@@ -1,3 +1,4 @@
+import {createApiDiagnostics} from '@/lib/api-diagnostics'
 import {NextRequest,NextResponse} from 'next/server'
 import {z} from 'zod'
 import {withMobileAuth,getAuthenticatedStaff,StaffAccessError} from '@/lib/server-supabase'
@@ -5,9 +6,9 @@ import {getAttendanceMonth} from '@/actions/attendance-policy'
 import {validMonth} from '@/lib/attendance-policy'
 import {attendanceExport} from '@/lib/mobile-attendance-export'
 const payload=z.object({month:z.string().refine(validMonth),schoolId:z.union([z.string().uuid(),z.literal('')]),trainerIds:z.array(z.string().uuid()).max(500),format:z.enum(['xlsx','pdf'])}).strict()
-const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
-const error=(message:string,status:number)=>NextResponse.json({error:message},{status,headers})
 export async function POST(req:NextRequest){
+ const diagnostic=createApiDiagnostics('mobile-attendance-export'),headers=diagnostic.headers
+ const error=(message:string,status:number)=>{diagnostic.failure(status);return NextResponse.json({error:message},{status,headers})}
  const token=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9._-]{20,8192})$/i)?.[1]
  if(!token)return error('Sign in first.',401)
  try{return await withMobileAuth(token,async()=>{
