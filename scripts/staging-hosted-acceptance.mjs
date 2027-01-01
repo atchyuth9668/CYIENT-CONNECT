@@ -36,16 +36,16 @@ async function main(){
  assert.equal(expected,5000);assert.ok(ca>0&&cb>0)
  stage='real-role-logins'
  const trainerA=await account('trainer',a),trainerB=await account('trainer',b),provider=await account('service_provider',null),admin=await account('admin',null)
- const providerLink=randomUUID();assignments.push(providerLink)
+ stage='provider-scope'; const providerLink=randomUUID();assignments.push(providerLink)
  ok(await service.from('service_provider_assignments').insert({id:providerLink,service_provider_id:provider.id,school_id:a}),'temporary provider scope')
  const anonymous=client()
- assert.equal(await count(anonymous,'students'),0)
- assert.equal(await count(trainerA.c,'students'),ca)
+ stage='anonymous-isolation'; const ar=await anonymous.from('students').select('id',{head:true,count:'exact'});assert.ok(ar.error? [401,403].includes(ar.status)||ar.error.code==='42501':ar.count===0)
+ stage='trainer-a-isolation'; assert.equal(await count(trainerA.c,'students'),ca)
  assert.equal(await count(trainerA.c,'students',b),0)
- assert.equal(await count(trainerB.c,'students'),cb)
+ stage='trainer-b-isolation'; assert.equal(await count(trainerB.c,'students'),cb)
  assert.equal(await count(trainerB.c,'students',a),0)
- assert.equal(await count(provider.c,'students'),0)
- assert.equal(await count(admin.c,'students'),expected)
+ stage='provider-isolation'; assert.equal(await count(provider.c,'students'),0)
+ stage='admin-isolation'; assert.equal(await count(admin.c,'students'),expected)
  stage='negative-write'
  const classes=ok(await service.from('classes').select('id').eq('school_id',b).limit(1),'synthetic class')
  assert.equal(classes.length,1)
@@ -76,20 +76,21 @@ async function main(){
  const restored=Buffer.from(await ok(await trainerA.c.storage.from(bucket).download(key),'restored proof download').arrayBuffer())
  assert.equal(digest(restored),digest(original))
  stage='bounded-concurrency'
- const cases=[[trainerA.c,ca],[trainerB.c,cb],[provider.c,0],[admin.c,expected],[lower,0],[anonymous,0]]
+ const cases=[[trainerA.c,ca],[trainerB.c,cb],[provider.c,0],[admin.c,expected],[lower,0]]
  const timings=[]
  for(let round=0;round<8;round++)await Promise.all(Array.from({length:8},async(_,i)=>{const [c,n]=cases[(round*8+i)%cases.length];const start=performance.now();assert.equal(await count(c,'students'),n);timings.push(performance.now()-start)}))
  timings.sort((x,y)=>x-y)
  console.log(JSON.stringify({roleIsolation:true,realPasswordLogins:5,mfaAal1Denied:true,mfaAal2Allowed:true,crossSchoolWriteDenied:true,privateProofRestore:true,requests:timings.length,concurrency:8,p50Ms:Math.round(timings[Math.ceil(timings.length*.5)-1]),p95Ms:Math.round(timings[Math.ceil(timings.length*.95)-1]),maxMs:Math.round(timings.at(-1))}))
 }
 let passed=false
-try{await main();passed=true}catch{console.error('Hosted QA failed at '+stage);process.exitCode=1}
+try{await main();passed=true}catch(e){console.error('Hosted QA failed at '+stage+'; '+(e instanceof assert.AssertionError?'assertion mismatch':/^[a-zA-Z -]+ failed \([a-zA-Z0-9_]+\)$/.test(String(e?.message))?e.message:'request failed'));process.exitCode=1}
 finally{
  let clean=true
  async function cleanup(operation){try{ok(await operation(),'cleanup')}catch{clean=false}}
  if(objects.length)await cleanup(()=>service.storage.from('attendance-proof').remove(objects))
  for(const id of testStudents)await cleanup(()=>service.from('students').delete().eq('id',id))
  for(const id of assignments)await cleanup(()=>service.from('service_provider_assignments').delete().eq('id',id))
+ for(const id of staff)await cleanup(()=>service.from('trainer_assignments').delete().eq('trainer_id',id))
  for(const id of staff)await cleanup(()=>service.from('staff_profiles').delete().eq('id',id))
  for(const id of users)await cleanup(()=>service.auth.admin.deleteUser(id))
  console.log(JSON.stringify({acceptancePassed:passed,temporaryAccountsCreated:users.length,cleanupPassed:clean}))
