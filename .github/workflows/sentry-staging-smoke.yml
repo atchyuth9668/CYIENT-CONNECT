@@ -5,6 +5,18 @@ on:
 permissions:
   contents: read
 jobs:
+  ingestion-connectivity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Send one allowlisted synthetic event
+        env:
+          EXPO_PUBLIC_SENTRY_STAGING_DSN: ${{ secrets.CYIENT_SENTRY_STAGING_DSN }}
+        run: node --experimental-strip-types mobile/monitoringIngestionSmoke.mjs
   staging-native:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
