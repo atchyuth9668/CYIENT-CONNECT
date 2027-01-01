@@ -26,3 +26,12 @@ Official references:
 - https://supabase.com/docs/guides/observability/advisors
 - https://supabase.com/docs/guides/auth/password-security
 - https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys
+
+## Increment 2: mobile recovery and database contracts
+
+- React workspace error boundary shows a recoverable, branded light/dark screen. Reopening remounts the workspace without clearing authentication, encrypted drafts or queued submissions. Unsaved in-memory edits may not survive a render failure. The boundary handles React render/lifecycle errors, not native process crashes, asynchronous errors or exceptions before the component tree mounts.
+- The last recovery event is stored locally in encrypted SecureStore and is visible in Settings only when present. The fixed schema contains an opaque reference, event type and timestamp; no stack, error text, identity, request data or credentials. It is not sent to an external monitoring provider. Backend HTTP 5xx responses display a validated request reference when available, rather than raw response error detail.
+- The additive report-preference foreign-key index script has been rehearsed twice and validated in the synthetic database. Production deployment of this single index was verified: valid/ready, row counts preserved, RLS unchanged and push scheduling retained. Existing indexes are not removed merely because the current workload has not used them.
+- Database CI now checks all public ordinary/partitioned tables for RLS, private storage bucket configuration, deny-by-default internal table privileges, and service-worker RPC access, alongside existing cross-role and recovery tests.
+- Supabase documents that pg_net is non-relocatable; moving its registered schema requires dropping/recreating the extension. Do not do so during live dispatch operation without a reviewed maintenance plan, drained requests, and a staging restore exercise.
+- Native monitoring remains device-local until an organization-owned crash monitoring service and data-retention/privacy plan are approved. Full device/interruption testing, external monitoring, hosted staging and restoration remain follow-up gates.

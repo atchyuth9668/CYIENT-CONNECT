@@ -1,6 +1,8 @@
+import {RecoveryBoundary} from './RecoveryBoundary'
+import {serverFailureMessage} from './recoveryDiagnostics'
 import {monthShift} from './presentation.ts'
 import type {AttendancePolicyMonth} from './attendanceDisplay.ts'
-import {pushRoute,popRoute,routeFromLink} from './navigation'
+import {pushRoute,popRoute,routeFromLink,isRouteAvailable} from './navigation'
 import {cleanupInstalledUpdates} from './installUpdate'
 import {createEntitySource,profilePhoto,chooseProfilePhoto,removeProfilePhoto} from './entityProfiles'
 import 'react-native-url-polyfill/auto'
@@ -51,9 +53,9 @@ async function request<T>(action:string,params:Record<string,string>={},body?:un
  const timeout=setTimeout(()=>controller.abort(),25000)
  try{
   const r=await fetch(apiUrl+(admin?'/admin':'')+'?'+query.toString(),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:controller.signal})
-  if(!r.headers.get('content-type')?.includes('application/json'))throw new Error('Server response unavailable. Try again later.')
+  if(!r.headers.get('content-type')?.includes('application/json'))throw new Error(serverFailureMessage(r.status,r.headers.get('x-request-id'),'Server response unavailable. Try again later.'))
   const data=await r.json()
-  if(!r.ok)throw new Error(data.error||'Request failed.')
+  if(!r.ok)throw new Error(r.status>=500?serverFailureMessage(r.status,r.headers.get('x-request-id'),'Request could not be completed. Please retry.'):data.error||'Request failed.')
   return data as T
  }catch(e){if(controller.signal.aborted||e instanceof TypeError)throw new Error(body?'Connection interrupted. Check the record before retrying.':'Unable to connect. Check your internet connection.');throw e}finally{clearTimeout(timeout)}
 }
@@ -77,7 +79,7 @@ async function setBackgroundSync(enabled:boolean){if(Platform.OS==='web')return;
 const adminRequest=<T,>(action:string,params?:Record<string,string>,body?:unknown)=>request<T>(action,params,body,true)
 async function downloadReport(input:ReportInput){const {data:{session}}=await db.auth.getSession();if(!session)throw new Error('Sign in first.');return saveReport(apiUrl,session.access_token,input)}
 const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Something went wrong.'
-export default function App(){return <SafeAreaProvider><DesignProvider><Workspace/></DesignProvider></SafeAreaProvider>}
+export default function App(){return <SafeAreaProvider><DesignProvider><RecoveryBoundary><Workspace/></RecoveryBoundary></DesignProvider></SafeAreaProvider>}
 function Workspace(){
  const {c}=useDesign()
  const resolutionSync=useRef(false),profileAuth=useRef<string|null>(null),sessionSyncing=useRef(false)
@@ -133,8 +135,8 @@ function Workspace(){
    if(refresh)setRouteRefresh(r=>r+1)
   })
  }
- function navigate(next:Route){if(!profile||!roleRoutes(profile.role).includes(next)||next===route)return;if(draft&&!draft.pendingSync&&next!=='Sessions'){Alert.alert('Session in progress','Save or cancel the session before leaving.');return}history.current=pushRoute(history.current,route,next,profile.role);setNotice('');setRoute(next);void fetchRoute(next)}
- function back(){if(!profile||route==='Home'&&!history.current.length)return false;if(draft&&!draft.pendingSync&&route==='Sessions'){Alert.alert('Session in progress','Save or cancel the session before leaving.');return true}const previous=popRoute(history.current,profile.role);history.current=previous.history;setNotice('');setRoute(previous.route);void fetchRoute(previous.route);return true}
+ function navigate(next:Route){if(!profile||!isRouteAvailable(profile.role,next,profile.phase2)||next===route)return;if(draft&&!draft.pendingSync&&next!=='Sessions'){Alert.alert('Session in progress','Save or cancel the session before leaving.');return}history.current=pushRoute(history.current,route,next,profile.role);setNotice('');setRoute(next);void fetchRoute(next)}
+ function back(){if(!profile||route==='Home'&&!history.current.length)return false;if(draft&&!draft.pendingSync&&route==='Sessions'){Alert.alert('Session in progress','Save or cancel the session before leaving.');return true}const previous=popRoute(history.current.filter(r=>isRouteAvailable(profile.role,r,profile.phase2)),profile.role);history.current=previous.history;setNotice('');setRoute(previous.route);void fetchRoute(previous.route);return true}
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>profile?back():recovery?(setRecovery(false),true):false);return()=>sub.remove()},[route,profile,draft,recovery])
  useEffect(()=>{if(profile)void fetchRoute('Home')},[profile?.id])
  useEffect(()=>{if(profile?.role!=='trainer')return;let live=true;void readDraft<Draft>(profile.id).then(saved=>{if(live&&saved?.pendingSync&&canRestoreSession(saved,profile.schoolId)&&!finishedDrafts.current.has(saved.id))setDraft(current=>current||saved)}).catch(()=>{if(live)notify('Local session storage could not be read. Open Sessions to retry.','warning')});return()=>{live=false}},[profile?.id,profile?.schoolId])
@@ -174,11 +176,11 @@ function Workspace(){
  {route==='Sessions'&&profile.role==='trainer'&&<SessionScreen classes={classes} draft={draft} busy={busy} onStart={id=>void startSession(id)} onManage={()=>navigate('Roster')} setDraft={setDraft} onSave={()=>void save()} onLocal={()=>void run(async()=>{if(profile&&draft){await checkpoint(profile.id,draft);notify('Draft saved on this device. Not yet submitted.','warning')}})} onCancel={()=>Alert.alert('Cancel session?','Unsaved marks will be lost.',[{text:'Keep editing'},{text:'Cancel session',style:'destructive',onPress:()=>void cancel()}])}/>}
  {route==='Issues'&&session&&profileAuth.current===session.user.id&&<MobileIssues key={profile.id} profile={profile} db={db} authUser={session.user.id} request={(action,params,body)=>request(action,params,body,false,session.user.id)}/>}
  {route==='Sessions'&&!draft&&<SessionHistory key={routeRefresh} request={request} schoolId={profile.schoolId} admin={profile.role==='admin'} onCorrected={()=>{void request<Overview>('overview').then(setOverview).catch(()=>{})}}/>}
- {route==='Scorecards'&&profile.role==='admin'&&<Scorecards request={request}/>}
- {route==='Approvals'&&['admin','regional_manager'].includes(profile.role)&&<Approvals request={request}/>}
+ {route==='Scorecards'&&isRouteAvailable(profile.role,'Scorecards',profile.phase2)&&<Scorecards request={request}/>}
+ {route==='Approvals'&&isRouteAvailable(profile.role,'Approvals',profile.phase2)&&<Approvals request={request}/>}
  {route==='Inventory'&&<Inventory request={request} profile={profile}/>}
  {route==='Progression'&&profile.role==='admin'&&<Progression request={request}/>}
- {route==='SchoolAccess'&&profile.role==='admin'&&<SchoolAccess request={request}/>}
+ {route==='SchoolAccess'&&profile.role==='admin'&&<SchoolAccess request={request} capabilities={profile.phase2}/>}
  {route==='More'&&<MoreHub profile={profile} navigate={navigate} openWebsite={()=>website()} signOut={signOut}/>}
  {route==='Settings'&&<Settings/>}
  {route==='Updates'&&<UpdateScreen available={availableUpdate} check={()=>void checkForUpdate()} checking={checkingUpdate} error={updateError} checked={updateChecked}/>}
