@@ -30,4 +30,35 @@ export async function enterpriseScale({db,user,adminUser}) {
   console.log('SYNTHETIC SCALE:',kind,'profile milliseconds',Math.round(performance.now()-start))
  }
  await db.exec('reset role')
+ // Optional full-size synthetic recovery. The backup never contains hosted data.
+ if(process.env.CYIENT_SCALE_RESTORE==='1'){
+  const {PGlite}=await import('@electric-sql/pglite')
+  const {createHash}=await import('node:crypto')
+  const snapshotStart=performance.now()
+  const dump=await db.dumpDataDir('gzip')
+  const bytes=new Uint8Array(await dump.arrayBuffer())
+  const digest=createHash('sha256').update(bytes).digest('hex')
+  console.log('SYNTHETIC RECOVERY: archive bytes',bytes.length,'capture ms',Math.round(performance.now()-snapshotStart))
+  const recoveryStart=performance.now()
+  const restored=new PGlite({loadDataDir:new Blob([bytes])})
+  try{
+   const loaded=(await restored.query("select (select count(*)::int from schools where code like 'SCALE-%') schools,(select count(*)::int from staff_profiles where full_name like 'Synthetic trainer %') trainers,(select count(*)::int from students where full_name like 'Synthetic student %') students,(select count(*)::int from robotics_session_attendance where student_name='Synthetic student') marks")).rows[0]
+   assert.deepEqual(loaded,counts[0])
+   const protections=(await restored.query("select count(*)::int as unprotected from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p') and not c.relrowsecurity")).rows[0]
+   assert.equal(protections.unprotected,0)
+   assert.equal((await restored.query("select has_table_privilege('authenticated','public.schools','TRUNCATE') as permitted")).rows[0].permitted,false)
+   await restored.query("select set_config('request.jwt.claim.sub',$1,false)",[adminUser])
+   await restored.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({aal:'aal1'})])
+   await restored.exec('set role authenticated')
+   await assert.rejects(()=>restored.query("select entity_profile('school',md5('scale-school-1')::uuid,0)"),/Access denied/)
+   await restored.exec('reset role')
+   await restored.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({aal:'aal2'})])
+   await restored.exec('set role authenticated')
+   const entity=(await restored.query("select entity_profile('school',md5('scale-school-1')::uuid,0) as result")).rows[0].result
+   assert.equal(entity.metrics.sessions,200)
+   await restored.exec('reset role')
+   assert.equal(createHash('sha256').update(bytes).digest('hex'),digest)
+   console.log('SYNTHETIC RECOVERY: restored exact counts, RLS, privilege and profile checks; restore+validation ms',Math.round(performance.now()-recoveryStart))
+  }finally{await restored.close()}
+ }
 }
