@@ -63,7 +63,7 @@ async function main(){
  assert.equal(ok(await lower.auth.mfa.getAuthenticatorAssuranceLevel(),'pre-MFA assurance').currentLevel,'aal1')
  assert.equal(await count(lower,'students'),0)
  stage='private-storage'
- const key=trainerA.id+'/qa-'+run+'.png';objects.push(key)
+ const key=trainerA.id+'/'+run+'/proof.png';objects.push(key)
  const data=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XWk0AAAAASUVORK5CYII=','base64')
  const bucket='attendance-proof'
  ok(await trainerA.c.storage.from(bucket).upload(key,data,{contentType:'image/png',upsert:false}),'private proof upload')
