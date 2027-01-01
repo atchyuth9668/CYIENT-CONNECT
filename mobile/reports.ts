@@ -1,3 +1,4 @@
+import {serverFailureMessage} from './recoveryDiagnostics'
 import {File,Paths} from 'expo-file-system'
 import {StorageAccessFramework,EncodingType} from 'expo-file-system/legacy'
 import {Platform} from 'react-native'
@@ -10,7 +11,7 @@ export async function saveReport(apiUrl:string,token:string,input:ReportInput){
  let bytes:ArrayBuffer
  try{
   const response=await fetch(apiUrl+'/admin/attendance-report',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input),signal:ctrl.signal})
-  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Could not download attendance. Try again.')}
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(response.status>=500?serverFailureMessage(response.status,response.headers.get('x-request-id'),'Could not download attendance. Try again.'):data.error||'Could not download attendance. Try again.')}
   if(!response.headers.get('content-type')?.includes(mime))throw new Error('The server did not return a report.')
   bytes=await response.arrayBuffer()
  }finally{clearTimeout(timeout)}

@@ -65,3 +65,10 @@ test('private 2.9.0 pilot is offered the newer official 2.9.1 signed update',()=
  assert.equal(releaseFromGitHub(release,'2.9.0').version,'2.9.1')
  assert.equal(releaseFromGitHub(release,'2.9.1'),null)
 })
+
+test('2.9.1 receives the next permanently signed pilot release',()=>{
+ const tag='android-v2.9.2',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
+ const release={tag_name:tag,draft:false,prerelease:false,assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]}
+ assert.equal(releaseFromGitHub(release,'2.9.1').version,'2.9.2')
+ assert.equal(releaseFromGitHub(release,'2.9.2'),null)
+})

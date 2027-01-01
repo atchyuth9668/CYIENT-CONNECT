@@ -1,3 +1,4 @@
+import {createApiDiagnostics} from '@/lib/api-diagnostics'
 import {NextRequest,NextResponse} from 'next/server'
 import {z} from 'zod'
 import type {School,StaffProfile} from '@/types/database'
@@ -33,8 +34,9 @@ const operation=z.discriminatedUnion('action',[
  z.object({action:z.literal('provision_provider'),id}),
  z.object({action:z.literal('archive_provider'),id}),
 ])
-const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
 async function admin(req:NextRequest,work:()=>Promise<unknown>){
+ const diagnostic=createApiDiagnostics('mobile-admin')
+ const reply=(data:unknown,status=200)=>{diagnostic.failure(status);return NextResponse.json(data,{status,headers:diagnostic.headers})}
  const token=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9._-]{20,8192})$/i)?.[1]
  if(!token)return reply({error:'Sign in first.'},401)
  try{return await withMobileAuth(token,async()=>{const {profile}=await getAuthenticatedStaff();if(profile.role!=='admin')throw new StaffAccessError('Administrator access required.',403);return reply(await work())})}

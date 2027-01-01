@@ -31,3 +31,17 @@ test('approval centre is admin-only including deep links',()=>{
 test('trainer scorecards are restricted to super admins',()=>{
  for(const role of ['admin','trainer','service_provider','school_coordinator','regional_manager'])assert.equal(routeFromLink('cyientconnect://screen/Scorecards',role),role==='admin'?'Scorecards':null)
 })
+
+import {isRouteAvailable} from '../navigation.ts'
+test('unadvertised phase 2 endpoints remain disabled without removing current workflows',()=>{
+ for(const role of ['admin','trainer','service_provider','school_coordinator','regional_manager']){
+  for(const route of roleRoutes(role)){
+   assert.equal(isRouteAvailable(role,route),!['Approvals','Scorecards'].includes(route))
+  }
+ }
+ assert.equal(isRouteAvailable('admin','Approvals',{approvals:true}),true)
+ assert.equal(isRouteAvailable('admin','Scorecards',{scorecards:true}),true)
+ assert.equal(isRouteAvailable('trainer','Approvals',{approvals:true}),false)
+ assert.equal(isRouteAvailable('regional_manager','Scorecards',{scorecards:true}),false)
+ assert.equal(isRouteAvailable('admin','Approvals',{approvals:'true'}),false)
+})

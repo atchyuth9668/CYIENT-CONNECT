@@ -623,6 +623,22 @@ try {
  console.log('PASS: dynamic regional opt-in, future school inheritance, region transfer revocation, explicit grant isolation.')
  await exec('alter table auth.users add column email_confirmed_at timestamptz')
  await exec(fs.readFileSync(new URL('supabase/migrations/20261231194000_report_email_delivery.sql',base),'utf8'))
+ // Phase 3: rehearsed additive index and a deny-by-default schema contract.
+ const indexScript=fs.readFileSync(new URL('supabase/deployment/phase3-report-preferences-index.sql',base),'utf8')
+ await exec(indexScript);await exec(indexScript)
+ assert.equal((await q("select count(*)::int n from pg_indexes where schemaname='public' and tablename='report_email_preferences' and indexname='report_email_preferences_auth_user_idx' and indexdef like '%(auth_user_id)%'"))[0].n,1)
+ assert.deepEqual(await q("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p') and not c.relrowsecurity order by c.relname"),[])
+ for(const tbl of ['audit_log','push_delivery_log','report_email_preferences','report_email_deliveries']){
+  for(const role of ['anon','authenticated'])for(const privilege of ['SELECT','INSERT','UPDATE','DELETE']){
+   assert.equal((await q('select has_table_privilege($1,$2,$3) as allowed',[role,'public.'+tbl,privilege]))[0].allowed,false,role+' '+tbl+' '+privilege)
+  }
+ }
+ for(const rpc of ['public.claim_report_email(integer)','public.claim_push_notifications(integer)']){
+  for(const role of ['anon','authenticated'])assert.equal((await q('select has_function_privilege($1,$2,$3) as allowed',[role,rpc,'EXECUTE']))[0].allowed,false)
+  assert.equal((await q("select has_function_privilege('service_role',$1,'EXECUTE') as allowed",[rpc]))[0].allowed,true)
+ }
+ assert.equal((await q("select count(*)::int n from storage.buckets where public"))[0].n,0)
+ console.log('PASS: Phase 3 index rehearsal and RLS, private storage, internal-table grants and service-worker RPC isolation contract.')
  await user(regional)
  await assert.rejects(()=>q("select report_email_preference(true)"),/Verify your account email/)
  await assert.rejects(()=>q("select claim_report_email(1)"),/permission denied/)
