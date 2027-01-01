@@ -3,13 +3,13 @@
     "name": "CYIENT Connect",
     "slug": "cyient-connect",
     "scheme": "cyientconnect",
-    "version": "2.9.1",
+    "version": "2.9.2",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./icon.png",
     "ios": {
       "bundleIdentifier": "com.cyientconnect.mobile",
-      "buildNumber": "13",
+      "buildNumber": "14",
       "supportsTablet": true
     },
     "android": {
@@ -18,7 +18,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#078e8e"
       },
-      "versionCode": 13,
+      "versionCode": 14,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]

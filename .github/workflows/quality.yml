@@ -35,6 +35,7 @@ jobs:
             sleep 1
           done
           CYIENT_SMOKE_URL=http://127.0.0.1:3073 node scripts/phase3-smoke.mjs
+          CYIENT_SMOKE_URL=http://127.0.0.1:3073 node scripts/phase3-concurrent-smoke.mjs
   mobile:
     runs-on: ubuntu-latest
     defaults:
