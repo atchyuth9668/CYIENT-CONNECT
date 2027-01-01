@@ -1,0 +1,26 @@
+name: Hosted synthetic staging acceptance
+on:
+  push:
+    branches: [phase-3-hosted-staging-qa]
+permissions:
+  contents: read
+concurrency:
+  group: cyient-hosted-staging-qa
+  cancel-in-progress: false
+jobs:
+  synthetic-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Real hosted role, MFA, storage and bounded load acceptance
+        env:
+          CYIENT_STAGING_QA_SECRET: ${{ secrets.CYIENT_STAGING_QA_SECRET }}
+          CYIENT_STAGING_QA_PUBLIC: ${{ secrets.CYIENT_STAGING_QA_PUBLIC }}
+          CYIENT_STAGING_QA_CONFIRM: SYNTHETIC-STAGING-ONLY
+        run: node scripts/staging-hosted-acceptance.mjs
