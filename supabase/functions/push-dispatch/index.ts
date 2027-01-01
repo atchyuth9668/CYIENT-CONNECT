@@ -1,4 +1,5 @@
-// Deploy with verify_jwt=true. Only a backend service-role invocation may claim work.
+// Deploy with verify_jwt=true. Require a valid gateway JWT plus a
+// dedicated 256-bit dispatch secret. The service-role key stays inside the worker.
 // No student, school, account or ticket details are put in a notification.
 import {createClient} from 'npm:@supabase/supabase-js@2.120.1'
 const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
@@ -6,7 +7,11 @@ Deno.serve(async req=>{
  if(req.method!=='POST')return response({error:'Method not allowed'},405)
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),secret=Deno.env.get('PUSH_DISPATCH_SECRET')
  if(!url||!key||!secret)return response({error:'Dispatch not configured'},503)
- if(req.headers.get('authorization')!=='Bearer '+key||req.headers.get('x-dispatch-secret')!==secret)return response({error:'Not authorized'},403)
+ const provided=req.headers.get('x-dispatch-secret')||''
+ if(!/^[0-9a-f]{64}$/.test(secret)||!/^[0-9a-f]{64}$/.test(provided))return response({error:'Not authorized'},403)
+ let mismatch=0
+ for(let i=0;i<64;i++)mismatch|=secret.charCodeAt(i)^provided.charCodeAt(i)
+ if(mismatch!==0)return response({error:'Not authorized'},403)
  const accessToken=Deno.env.get('EXPO_ACCESS_TOKEN')
  if(!accessToken)return response({error:'Expo access token not configured'},503)
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})
