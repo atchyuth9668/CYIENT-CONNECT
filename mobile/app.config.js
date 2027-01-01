@@ -11,7 +11,7 @@ module.exports = ({config}) => {
       android: {package:'com.cyientconnect.mobile.monitoring',versionCode:14,allowBackup:false,
         blockedPermissions:['android.permission.ACCESS_FINE_LOCATION','android.permission.ACCESS_COARSE_LOCATION','android.permission.ACCESS_BACKGROUND_LOCATION','android.permission.RECORD_AUDIO','android.permission.CAMERA','android.permission.READ_CONTACTS','android.permission.POST_NOTIFICATIONS','android.permission.REQUEST_INSTALL_PACKAGES']},
       ios:{bundleIdentifier:'com.cyientconnect.mobile.monitoring',buildNumber:'14'},
-      plugins:[['@sentry/react-native/expo',{organization:'cyient-connect',project:'cyient-connect-mobile-staging',disableAutoUpload:true}]],
+      plugins:[['@sentry/react-native/expo',{organization:'cyient-connect',project:'cyient-connect-mobile-production',disableAutoUpload:true}]],
       updates:{enabled:false},extra:{monitoringHarness:true},
     };
   }

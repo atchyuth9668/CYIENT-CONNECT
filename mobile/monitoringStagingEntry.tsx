@@ -4,10 +4,10 @@ import {registerRootComponent} from 'expo'
 import {Button,View,Text,StyleSheet} from 'react-native'
 import * as Sentry from '@sentry/react-native'
 import {safeMonitoringEvent} from './monitoringPrivacy'
-const dsn=process.env.EXPO_PUBLIC_SENTRY_STAGING_DSN||''
+const dsn=process.env.EXPO_PUBLIC_SENTRY_PRODUCTION_DSN||''
 const release='com.cyientconnect.mobile.monitoring@2.9.2+14'
 const enabled=process.env.EXPO_PUBLIC_CYIENT_SENTRY_TEST==='1'
-  && /^https:\/\/[a-z0-9]{32}@o4512701684383744\.ingest\.us\.sentry\.io\/4512701686677504$/.test(dsn)
+  && /^https:\/\/[a-z0-9]{32}@o4512701684383744\.ingest\.us\.sentry\.io\/4512701844619264$/.test(dsn)
 if(enabled){
  Sentry.init({
   dsn,enabled:true,release,dist:'14',environment:'staging',enableNative:true,enableNativeCrashHandling:true,
@@ -16,6 +16,7 @@ if(enabled){
   enableAutoPerformanceTracing:false,enableAppStartTracking:false,enableNativeFramesTracking:false,
   enableWatchdogTerminationTracking:false,enableAppHangTracking:false,enableLogs:false,maxBreadcrumbs:0,
   tracesSampleRate:0,profilesSampleRate:0,replaysSessionSampleRate:0,replaysOnErrorSampleRate:0,
+  defaultIntegrations:false,
   beforeSend:event=>{const safe=safeMonitoringEvent(event);return safe?{...safe,type:undefined}:null},
  })
 }
@@ -23,11 +24,11 @@ function Harness(){
  const [status,setStatus]=useState('Ready — synthetic tests only')
  return <View style={styles.screen}>
   <Text style={styles.title}>CYIENT Monitoring QA</Text>
-  <Text style={styles.body}>{enabled?'Staging telemetry only. No school or account data.':'Configuration unavailable'}</Text>
+  <Text style={styles.body}>{enabled?'Synthetic telemetry only. No school or account data.':'Configuration unavailable'}</Text>
   <Text accessibilityLiveRegion="polite" style={styles.body}>{status}</Text>
   <Button title="Send synthetic JS error" disabled={!enabled} onPress={async()=>{
    setStatus('Sending synthetic error')
-   const id=Sentry.captureException(new Error('Synthetic staging QA error'))
+   const id=Sentry.captureException(new Error('Synthetic production-project QA error'))
    const flushed=await Sentry.flush()
    setStatus(flushed?'Synthetic JS flushed '+id:'Synthetic flush failed')
   }}/>

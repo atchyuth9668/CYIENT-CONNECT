@@ -1,7 +1,7 @@
-name: Synthetic Sentry Android staging smoke
+name: Synthetic Android production-project privacy QA
 on:
   push:
-    branches: [phase-3-sentry-staging]
+    branches: [phase-3-production-sentry-qa]
 permissions:
   contents: read
 jobs:
@@ -13,9 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Send one allowlisted synthetic event
+      - name: Send synthetic privacy canary event
         env:
-          EXPO_PUBLIC_SENTRY_STAGING_DSN: ${{ secrets.CYIENT_SENTRY_STAGING_DSN }}
+          EXPO_PUBLIC_SENTRY_PRODUCTION_DSN: ${{ secrets.CYIENT_SENTRY_PRODUCTION_DSN }}
         run: node --experimental-strip-types mobile/monitoringIngestionSmoke.mjs
   staging-native:
     runs-on: ubuntu-24.04
@@ -46,12 +46,12 @@ jobs:
       - name: Build isolated synthetic QA app
         env:
           EXPO_PUBLIC_CYIENT_SENTRY_TEST: '1'
-          EXPO_PUBLIC_SENTRY_STAGING_DSN: ${{ secrets.CYIENT_SENTRY_STAGING_DSN }}
+          EXPO_PUBLIC_SENTRY_PRODUCTION_DSN: ${{ secrets.CYIENT_SENTRY_PRODUCTION_DSN }}
           SENTRY_DISABLE_AUTO_UPLOAD: 'true'
           SENTRY_DISABLE_NATIVE_AUTO_UPLOAD: 'true'
           EXPO_NO_DOTENV: '1'
         run: |
-          node -e 'const d=process.env.EXPO_PUBLIC_SENTRY_STAGING_DSN;if(!/^https:\/\/[a-z0-9]{32}@o4512701684383744\.ingest\.us\.sentry\.io\/4512701686677504$/.test(d||"")) throw Error("Missing approved staging DSN")'
+          node -e 'const d=process.env.EXPO_PUBLIC_SENTRY_PRODUCTION_DSN;if(!/^https:\/\/[a-z0-9]{32}@o4512701684383744\.ingest\.us\.sentry\.io\/4512701844619264$/.test(d||"")) throw Error("Missing approved production QA DSN")'
           node -e 'const fs=require("fs");const p=require("./package.json");p.main="./monitoringStagingEntry.tsx";fs.writeFileSync("package.json",JSON.stringify(p,null,2))'
           npx expo prebuild --clean --platform android --no-install
           cd android
@@ -116,7 +116,7 @@ jobs:
             read -r x y < <(python3 -c 'import xml.etree.ElementTree as E,re,sys; n=next(n for n in E.parse("/tmp/cyient-monitor.xml").iter("node") if sys.argv[1].lower() in (n.get("text","")+" "+n.get("content-desc","")).lower()); x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds",""))); print((x1+x2)//2,(y1+y2)//2)' "$1")
             adb shell input tap "$x" "$y"
           }
-          wait_text "Staging telemetry only"
+          wait_text "Synthetic telemetry only"
           tap_text "Send synthetic JS error"
           wait_text "Synthetic JS flushed"
           grep -oE 'Synthetic JS flushed [a-f0-9]{32}' /tmp/cyient-monitor.xml
@@ -150,7 +150,7 @@ jobs:
           fi
           echo "Original QA process terminated or restarted with a different PID."
           adb shell am start -W -n "$app/.MainActivity"
-          wait_text "Staging telemetry only"
+          wait_text "Synthetic telemetry only"
           tap_text "Flush recovered events"
           wait_text "Recovered queue flushed"
           echo "Native crash recovery and SDK queue flush observed. Dashboard receipt must be verified separately."
