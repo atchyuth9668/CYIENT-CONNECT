@@ -66,7 +66,15 @@ export async function GET(req:NextRequest){return authorized(req,async()=>{
  case 'school_summary':return getSchoolSummaries(param('from'),param('to'))
  case 'report_email_preference':return reportEmailPreference()
   case 'report_snapshots':return getReportSnapshots(page.parse(param('page')||0),param('frequency'))
- case 'profile':return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id}
+ case 'profile':{
+   const admin=profile.role==='admin'
+   let regionalApprover=false
+   if(profile.role==='regional_manager'){
+    const {data}=await supabase.from('regional_manager_scopes').select('can_approve').eq('staff_id',profile.id).maybeSingle()
+    regionalApprover=data?.can_approve===true
+   }
+   return {id:profile.id,name:profile.full_name,role:profile.role,schoolId:profile.school_id,phase2:{approvals:admin||regionalApprover,scorecards:admin,regionalScope:admin,regionalApprovals:admin,reportEmail:process.env.REPORT_EMAIL_ENABLED==='true'}}
+  }
   case 'attendance':return getTrainerAttendanceWorkspace()
   case 'schools':return getIssueSchools()
   case 'classes':{
