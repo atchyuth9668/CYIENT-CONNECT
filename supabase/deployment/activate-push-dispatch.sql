@@ -1,23 +1,24 @@
 -- Explicit opt-in deployment script. NOT an automatic migration.
 -- Run only as postgres on the verified production project after completing
 -- credential provisioning and a private device test. Do not paste secrets here.
--- Required Vault names: cyient_push_service_role_jwt, cyient_push_dispatch_secret.
+-- Required Vault names: cyient_push_anon_jwt (public legacy anon JWT),
+-- cyient_push_dispatch_secret (dedicated 256-bit secret). Keep gateway JWT on.
 begin;
 create extension if not exists pg_net;
 create extension if not exists pg_cron;
 do $$
 begin
- if (select count(*) from vault.decrypted_secrets where name='cyient_push_service_role_jwt' and length(decrypted_secret)>40)<>1
- or (select count(*) from vault.decrypted_secrets where name='cyient_push_dispatch_secret' and length(decrypted_secret)>=32)<>1
- then raise exception 'Provision both dispatch secrets in Vault before activation'; end if;
+ if (select count(*) from vault.decrypted_secrets where name='cyient_push_anon_jwt' and length(decrypted_secret)>40)<>1
+ or (select count(*) from vault.decrypted_secrets where name='cyient_push_dispatch_secret' and decrypted_secret ~ '^[0-9a-f]{64}$')<>1
+ then raise exception 'Provision the dedicated dispatch secret in Vault before activation'; end if;
 end $$;
 create or replace function cyient_private.invoke_push_dispatch() returns bigint
 language plpgsql security definer set search_path='' as $$
 declare token text; dispatch_secret text; request_id bigint;
 begin
- select decrypted_secret into strict token from vault.decrypted_secrets where name='cyient_push_service_role_jwt';
+ select decrypted_secret into strict token from vault.decrypted_secrets where name='cyient_push_anon_jwt';
  select decrypted_secret into strict dispatch_secret from vault.decrypted_secrets where name='cyient_push_dispatch_secret';
- if length(token)<40 or length(dispatch_secret)<32 then raise exception 'Push dispatch is not configured';end if;
+ if dispatch_secret !~ '^[0-9a-f]{64}$' then raise exception 'Push dispatch is not configured';end if;
  select net.http_post(
   url:='https://fhjbbcoqyefetqpggnvo.supabase.co/functions/v1/push-dispatch',
   headers:=jsonb_build_object('Authorization','Bearer '||token,'x-dispatch-secret',dispatch_secret,'Content-Type','application/json'),
