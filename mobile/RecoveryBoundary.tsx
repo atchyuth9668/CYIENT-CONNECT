@@ -1,3 +1,4 @@
+import {captureWorkspaceRecovery} from './productionMonitoring'
 import React,{useEffect,useState} from 'react'
 import {Platform, ScrollView} from 'react-native'
 import {SafeAreaView} from 'react-native-safe-area-context'
@@ -30,6 +31,7 @@ export class RecoveryBoundary extends React.Component<React.PropsWithChildren,{f
  state={failed:false,reference:null as string|null}
  static getDerivedStateFromError(){return {failed:true,reference:null}}
  componentDidCatch(){
+  captureWorkspaceRecovery()
   try{
    const event=createRecoveryEvent(Crypto.randomUUID(),new Date().toISOString())
    if(!event)return

@@ -1,3 +1,4 @@
+import {startProductionMonitoring} from './productionMonitoring'
 import {RecoveryBoundary} from './RecoveryBoundary'
 import {serverFailureMessage} from './recoveryDiagnostics'
 import {monthShift} from './presentation.ts'
@@ -39,6 +40,8 @@ import {syncResolutions} from './resolutionQueue'
 import {DesignProvider,Brand,Button,Card,Empty,Field,Icon,Notice,Row,Stack,Text,useDesign} from './ui'
 import {AttendanceScreen,BottomNav,Dashboard,Header,MoreHub,SessionScreen,Settings,SignInView,roleRoutes,type Attendance,type Profile,type Overview,type ClassRow,type Draft,type Student,type Mark,type Route} from './WorkspaceUI'
 import {createClient,type Session} from '@supabase/supabase-js'
+
+startProductionMonitoring()
 
 const url=process.env.EXPO_PUBLIC_SUPABASE_URL!,key=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,apiUrl=process.env.EXPO_PUBLIC_API_URL!
 const ready=!!(url&&key&&apiUrl)

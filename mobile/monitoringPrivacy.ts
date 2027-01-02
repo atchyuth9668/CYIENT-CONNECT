@@ -1,7 +1,7 @@
 // SDK-independent, opt-in monitoring event allowlist. Not wired to a remote
 // provider until a monitored staging release has passed native privacy review.
 const uuid=/^[a-f0-9]{32}$/i
-const releasePattern=/^com\.cyientconnect\.mobile(?:\.pilot)?@\d{1,3}\.\d{1,3}\.\d{1,3}\+\d{1,8}$/
+const releasePattern=/^com\.cyientconnect\.mobile(?:\.pilot|\.monitoring)?@\d{1,3}\.\d{1,3}\.\d{1,3}\+\d{1,8}$/
 const knownTypes=new Set(['Error','TypeError','RangeError','ReferenceError','SyntaxError','NativeCrash','JavaException'])
 type SafeEvent={event_id:string;platform:'javascript'|'java'|'native';release:string;environment:'staging'|'production';level:'error'|'fatal';exception:{values:{type:string;value:string}[]}}
 export function safeMonitoringEvent(input:unknown):SafeEvent|null{

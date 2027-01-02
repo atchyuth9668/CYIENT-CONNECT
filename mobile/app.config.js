@@ -1,6 +1,22 @@
 // Expo continuous native generation. The private personal pilot is a distinct app.
 module.exports = ({config}) => {
   const pilot = process.env.EXPO_PUBLIC_CYIENT_ANDROID_PILOT === '1';
+  const monitoring = require('./monitoring-release.json');
+  const requestedMonitoring = process.env.EXPO_PUBLIC_CYIENT_SENTRY_PRODUCTION === '1';
+  if (requestedMonitoring) {
+    const dsn = process.env.EXPO_PUBLIC_SENTRY_PRODUCTION_DSN || '';
+    const host = monitoring.expectedHost;
+    const project = monitoring.projectId;
+    if (!monitoring.approval || !pilot || !host || !project || project === '4512701686677504' ||
+        config.version !== monitoring.version || String(config.android.versionCode) !== monitoring.build)
+      throw new Error('Production monitoring has not passed release approval');
+    const parsed = new URL(dsn);
+    if (!/^o\d+\.ingest\.us\.sentry\.io$/.test(host) || !/^\d+$/.test(project) ||
+        parsed.protocol !== 'https:' || parsed.host !== host || parsed.pathname !== '/' + project ||
+        !/^[a-f0-9]{32}$/i.test(parsed.username) || parsed.password || parsed.search || parsed.hash)
+      throw new Error('Production monitoring destination does not match the approved project');
+  }
+
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || config.extra?.eas?.projectId;
   if (projectId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) throw new Error('Invalid EAS project ID');
   const androidPackage = pilot ? 'com.cyientconnect.mobile.pilot' : config.android?.package;
@@ -36,6 +52,7 @@ module.exports = ({config}) => {
     ...config,
     name: config.name,
     userInterfaceStyle: 'automatic',
+    ...(requestedMonitoring ? {plugins:[...(config.plugins || []),['@sentry/react-native/expo',{organization:'cyient-connect',project:'cyient-connect-mobile-production',disableAutoUpload:true}]]} : {}),
     android: {
       ...config.android,
       ...(pilot ? {package: 'com.cyientconnect.mobile.pilot'} : {}),

@@ -79,7 +79,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.9.2'" apk/apk-info.txt; then
+          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.9.3'" apk/apk-info.txt; then
+            curl --fail --location --retry 3 -o /tmp/cyient-v292.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.9.2/CYIENT-Connect.apk"
+            adb install /tmp/cyient-v292.apk
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.9.2'
+            adb install -r apk/CYIENT-Connect-Pilot.apk
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.9.3'
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionCode=15'
+          elif grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.9.2'" apk/apk-info.txt; then
             curl --fail --location --retry 3 -o /tmp/cyient-v291.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.9.1/CYIENT-Connect.apk"
             adb install /tmp/cyient-v291.apk
             adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.9.1'
@@ -156,6 +163,32 @@ jobs:
           grep -qi 'Open password recovery' native-proof/recovery.xml
           grep -q "package=\"$app\"" native-proof/recovery.xml
           adb exec-out screencap -p > native-proof/recovery.png
+          # Exercise the exact signed monitoring candidate with no account or real records.
+          if grep -Fq "versionName='2.9.3'" apk/apk-info.txt; then
+            current_pid() { adb shell pidof -s "$app" 2>/dev/null | tr -d '\r\n' || true; }
+            before="$(current_pid)"
+            [[ "$before" =~ ^[0-9]+$ ]]
+            adb shell am crash "$app" || true
+            terminated=false
+            for i in {1..45}; do
+              after="$(current_pid)"
+              if [ -z "$after" ] || [ "$after" != "$before" ]; then terminated=true; break; fi
+              sleep 2
+            done
+            test "$terminated" = true
+            adb shell am start -W -n "$app/.MainActivity"
+            for i in {1..30}; do
+              adb shell rm -f /sdcard/cyient.xml
+              if adb shell uiautomator dump /sdcard/cyient.xml >/dev/null; then
+                adb shell cat /sdcard/cyient.xml > native-proof/restart.xml
+                if grep -qi 'Welcome back' native-proof/restart.xml && grep -q "package=\"$app\"" native-proof/restart.xml; then break; fi
+              fi
+              sleep 3
+            done
+            grep -qi 'Welcome back' native-proof/restart.xml
+            grep -q "package=\"$app\"" native-proof/restart.xml
+            echo 'Exact signed 2.9.3 candidate upgraded and restarted after synthetic framework crash; verify fresh privacy-reviewed Sentry receipt separately.'
+          fi
       - name: Collect emulator diagnostics
         if: always()
         shell: bash
