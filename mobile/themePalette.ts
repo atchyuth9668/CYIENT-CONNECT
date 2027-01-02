@@ -1,0 +1,4 @@
+// CYIENT Connect design tokens. Independent original palette, no reference-app assets.
+export const light={dark:false,bg:'#F2F5F8',surface:'#FFFFFF',surfaceAlt:'#EAF0F4',ink:'#172B3A',muted:'#4D6475',border:'#DCE5EB',primary:'#006D63',onPrimary:'#FFFFFF',primarySoft:'#DDF3EF',navy:'#153C50',heroText:'#FFFFFF',heroMuted:'#D2E6EC',success:'#176740',successSoft:'#E3F3E9',warning:'#855006',warningSoft:'#FFF1D8',danger:'#A62D3D',dangerSoft:'#FCE8EB',shadow:'#152C3D'}
+export const dark={dark:true,bg:'#0D1824',surface:'#162736',surfaceAlt:'#213647',ink:'#F1F6FA',muted:'#B4C7D3',border:'#354B5C',primary:'#81DFD1',onPrimary:'#0A292B',primarySoft:'#204A4A',navy:'#214459',heroText:'#FFFFFF',heroMuted:'#D1E4EA',success:'#A0E0B4',successSoft:'#204435',warning:'#F8CA83',warningSoft:'#4B3925',danger:'#FFB0B9',dangerSoft:'#4D303B',shadow:'#000000'}
+export type Palette=typeof light

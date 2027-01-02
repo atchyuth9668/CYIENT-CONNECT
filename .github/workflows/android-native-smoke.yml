@@ -79,7 +79,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.9.3'" apk/apk-info.txt; then
+          if grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.10.0'" apk/apk-info.txt; then
+            curl --fail --location --retry 3 -o /tmp/cyient-v293.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.9.3/CYIENT-Connect.apk"
+            adb install /tmp/cyient-v293.apk
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.9.3'
+            adb install -r apk/CYIENT-Connect-Pilot.apk
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.10.0'
+            adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionCode=16'
+          elif grep -qx permanent apk/signing-mode.txt && grep -Fq "versionName='2.9.3'" apk/apk-info.txt; then
             curl --fail --location --retry 3 -o /tmp/cyient-v292.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/android-v2.9.2/CYIENT-Connect.apk"
             adb install /tmp/cyient-v292.apk
             adb shell dumpsys package com.cyientconnect.mobile.pilot | grep -F 'versionName=2.9.2'
@@ -163,8 +170,8 @@ jobs:
           grep -qi 'Open password recovery' native-proof/recovery.xml
           grep -q "package=\"$app\"" native-proof/recovery.xml
           adb exec-out screencap -p > native-proof/recovery.png
-          # Exercise exact signed v2.9.3 with no account or real records.
-          if grep -Fq "versionName='2.9.3'" apk/apk-info.txt; then
+          # Exercise monitoring-free signed candidates with no account or real records.
+          if grep -Eq "versionName='(2\.9\.3|2\.10\.0)'" apk/apk-info.txt; then
             current_pid() { adb shell pidof -s "$app" 2>/dev/null | tr -d '\r\n' || true; }
             before="$(current_pid)"
             [[ "$before" =~ ^[0-9]+$ ]]
@@ -187,7 +194,7 @@ jobs:
             done
             grep -qi 'Welcome back' native-proof/restart.xml
             grep -q "package=\"$app\"" native-proof/restart.xml
-            echo 'Exact signed monitoring-free 2.9.3 candidate upgraded and restarted after synthetic framework crash.'
+            echo 'Exact signed monitoring-free candidate upgraded and restarted after synthetic framework crash.'
           fi
       - name: Collect emulator diagnostics
         if: always()

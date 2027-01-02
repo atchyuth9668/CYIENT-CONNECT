@@ -1,7 +1,7 @@
 name: Quality checks
 on:
   push:
-    branches: [main, phase-3-android-v293-no-monitoring]
+    branches: [main, phase-3-android-v293-no-monitoring, phase-4-mobile-ui-refresh]
   pull_request:
 permissions:
   contents: read
