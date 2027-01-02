@@ -76,11 +76,44 @@ async function main(){
  const restored=Buffer.from(await ok(await trainerA.c.storage.from(bucket).download(key),'restored proof download').arrayBuffer())
  assert.equal(digest(restored),digest(original))
  stage='bounded-concurrency'
- const cases=[[trainerA.c,ca],[trainerB.c,cb],[provider.c,0],[admin.c,expected],[lower,0]]
- const timings=[]
- for(let round=0;round<8;round++)await Promise.all(Array.from({length:8},async(_,i)=>{const [c,n]=cases[(round*8+i)%cases.length];const start=performance.now();assert.equal(await count(c,'students'),n);timings.push(performance.now()-start)}))
- timings.sort((x,y)=>x-y)
- console.log(JSON.stringify({roleIsolation:true,realPasswordLogins:5,mfaAal1Denied:true,mfaAal2Allowed:true,crossSchoolWriteDenied:true,privateProofRestore:true,requests:timings.length,concurrency:8,p50Ms:Math.round(timings[Math.ceil(timings.length*.5)-1]),p95Ms:Math.round(timings[Math.ceil(timings.length*.95)-1]),maxMs:Math.round(timings.at(-1))}))
+ const sa=await count(service,'robotics_sessions',a),sb=await count(service,'robotics_sessions',b),st=await count(service,'robotics_sessions')
+ const cases=[
+  ['trainer A students',()=>count(trainerA.c,'students'),ca],
+  ['trainer B students',()=>count(trainerB.c,'students'),cb],
+  ['provider student deny',()=>count(provider.c,'students'),0],
+  ['admin MFA students',()=>count(admin.c,'students'),expected],
+  ['admin pre-MFA deny',()=>count(lower,'students'),0],
+  ['trainer A cross-school deny',()=>count(trainerA.c,'students',b),0],
+  ['trainer B cross-school deny',()=>count(trainerB.c,'students',a),0],
+  ['trainer A sessions',()=>count(trainerA.c,'robotics_sessions'),sa],
+  ['trainer B sessions',()=>count(trainerB.c,'robotics_sessions'),sb],
+  ['admin MFA sessions',()=>count(admin.c,'robotics_sessions'),st],
+  ['provider sessions deny',()=>count(provider.c,'robotics_sessions'),0],
+  ['admin pre-MFA sessions deny',()=>count(lower,'robotics_sessions'),0],
+  ['owner private proof',async()=>digest(Buffer.from(await ok(await trainerA.c.storage.from(bucket).download(key),'load proof download').arrayBuffer())),digest(data)],
+  ['cross-school private proof deny',async()=>Boolean((await trainerB.c.storage.from(bucket).download(key)).error),true],
+  ['anonymous private proof deny',async()=>Boolean((await anonymous.storage.from(bucket).download(key)).error),true],
+ ]
+ const reports=[]
+ let index=0
+ for(const concurrency of [8,16,24]){
+  const timings=[]
+  for(let round=0;round<4;round++){
+   const batch=Array.from({length:concurrency},()=>cases[index++%cases.length])
+   // Await every in-flight request even on assertion failure, before synthetic cleanup.
+   const results=await Promise.allSettled(batch.map(async([label,operation,expected])=>{
+    const start=performance.now()
+    assert.equal(await operation(),expected,label)
+    timings.push(performance.now()-start)
+   }))
+   if(results.some(result=>result.status==='rejected'))throw Error('Bounded mixed workload failed')
+  }
+  timings.sort((x,y)=>x-y)
+  const report={concurrency,requests:timings.length,p50Ms:Math.round(timings[Math.ceil(timings.length*.5)-1]),p95Ms:Math.round(timings[Math.ceil(timings.length*.95)-1]),maxMs:Math.round(timings.at(-1))}
+  reports.push(report);console.log(JSON.stringify(report))
+ }
+ console.log(JSON.stringify({roleIsolation:true,realPasswordLogins:5,mfaAal1Denied:true,mfaAal2Allowed:true,crossSchoolWriteDenied:true,privateProofRestore:true,requests:reports.reduce((n,r)=>n+r.requests,0),workload:'synthetic read and storage',levels:reports}))
+
 }
 let passed=false
 try{await main();passed=true}catch(e){console.error('Hosted QA failed at '+stage+'; '+(e instanceof assert.AssertionError?'assertion mismatch':/^[a-zA-Z -]+ failed \([a-zA-Z0-9_]+\)$/.test(String(e?.message))?e.message:'request failed'));process.exitCode=1}
