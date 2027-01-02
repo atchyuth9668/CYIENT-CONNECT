@@ -14,18 +14,36 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/android-pilot'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
-      CANDIDATE_RUN: '53086269775'
-      QUALITY_RUN: '53086275246'
-      CANDIDATE_SHA: d009a5fb98d7ebd6cfbe3096ec51c17c65b34bcc
-      CANDIDATE_BRANCH: phase-3-enterprise-readiness
-      CANDIDATE_ARTIFACT: '18381225604'
-      VERSION: '2.9.2'
-      VERSION_CODE: '14'
-      PREVIOUS_VERSION: '2.9.1'
+      CANDIDATE_RUN: '53290921281'
+      QUALITY_RUN: '53290921290'
+      CANDIDATE_SHA: abf919cb494e5da20fd26238eff4c5a49330e6ce
+      CANDIDATE_BRANCH: phase-3-android-v293-no-monitoring
+      VERSION: '2.9.3'
+      VERSION_CODE: '15'
+      PREVIOUS_VERSION: '2.9.2'
     steps:
+      - name: Wait for the exact signed candidate and native smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..300}; do
+            candidate="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN")"
+            jq -e --arg sha "$CANDIDATE_SHA" --arg branch "$CANDIDATE_BRANCH" '.head_sha == $sha and .head_branch == $branch and .event == "push"' <<< "$candidate" >/dev/null
+            if jq -e '.status == "completed"' <<< "$candidate" >/dev/null; then
+              jq -e '.conclusion == "success"' <<< "$candidate" >/dev/null
+              artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts?per_page=100" | jq -er '[.artifacts[] | select(.name=="CYIENT-Connect-Android-Pilot" and .expired==false)] | if length==1 then .[0].id else error("Expected exactly one signed APK artifact") end')"
+              [[ "$artifact" =~ ^[0-9]+$ ]]
+              printf 'CANDIDATE_ARTIFACT=%s\n' "$artifact" >> "$GITHUB_ENV"
+              echo "Exact candidate completed successfully; unique artifact pinned."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Candidate did not finish before the publication wait expired; no release created."
+          exit 1
       - name: Verify exact candidate and quality gates
         shell: bash
         run: |
@@ -35,6 +53,7 @@ jobs:
           jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100")"
           jq -e 'any(.jobs[]; .name == "assemble" and .conclusion == "success") and any(.jobs[]; .name == "native-smoke / native-smoke" and .conclusion == "success")' <<< "$jobs" >/dev/null
           quality="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALITY_RUN")"
+          jq -e --arg branch "$CANDIDATE_BRANCH" '.head_branch == $branch and .event == "push"' <<< "$quality" >/dev/null
           jq -e --arg sha "$CANDIDATE_SHA" '.head_sha == $sha and .status == "completed" and .conclusion == "success"' <<< "$quality" >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$CANDIDATE_ARTIFACT" | jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" '.name == "CYIENT-Connect-Android-Pilot" and .expired == false and .workflow_run.head_sha == $sha and (.workflow_run.id|tostring) == $run' >/dev/null
           echo "Candidate signature, Android emulator upgrade, and quality checks passed."
@@ -68,6 +87,14 @@ jobs:
           test -n "$prior_cert"
           test "$prior_cert" = "$candidate_cert"
           echo "APK hash, version, package and previous public signing certificate match."
+          unzip -Z1 release/CYIENT-Connect-Pilot.apk > /tmp/cyient-release-entries.txt
+          if grep -qi 'sentry' /tmp/cyient-release-entries.txt; then echo "Unexpected Sentry APK entry"; exit 1; fi
+          unzip -p release/CYIENT-Connect-Pilot.apk 'classes*.dex' > /tmp/cyient-release-dex
+          if grep -aFq 'Lio/sentry/' /tmp/cyient-release-dex; then echo "Unexpected Sentry native classes"; exit 1; fi
+          unzip -p release/CYIENT-Connect-Pilot.apk assets/index.android.bundle > /tmp/cyient-release-bundle
+          if grep -aiEq 'ingest\.(us\.)?sentry\.io|@sentry/react-native' /tmp/cyient-release-bundle; then echo "Unexpected Sentry ingestion or SDK"; exit 1; fi
+          rm -f /tmp/cyient-release-entries.txt /tmp/cyient-release-dex /tmp/cyient-release-bundle
+          echo "Sentry remains absent from the exact release artifact."
       - name: Publish verified artifact without rebuilding
         shell: bash
         run: |
@@ -79,5 +106,5 @@ jobs:
           fi
           mv release/CYIENT-Connect-Pilot.apk release/CYIENT-Connect.apk
           (cd release && sha256sum CYIENT-Connect.apk > SHA256SUMS.txt)
-          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "CYIENT Connect $VERSION" --notes "Verified pilot update: privacy-safe recovery diagnostics and role navigation improvements. Signed in-place upgrade from v2.9.1 passed on Android emulator. Production data and signing identity are unchanged. Enterprise rollout remains subject to further acceptance testing." --latest
+          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "CYIENT Connect $VERSION" --notes "Verified Android 2.9.3 pilot update: hardened mobile dependencies. Third-party Sentry monitoring is not included. Signed in-place upgrade from v2.9.2, sign-in and recovery screens, and synthetic crash restart passed on Android emulator. Production data and signing identity are unchanged. Physical-device acceptance and broader enterprise gates remain pending." --latest
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
