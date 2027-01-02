@@ -1,5 +1,5 @@
 {
-  "approval": true,
+  "approval": false,
   "projectId": "4512701844619264",
   "expectedHost": "o4512701684383744.ingest.us.sentry.io",
   "version": "2.9.3",
