@@ -72,3 +72,21 @@ test('2.9.1 receives the next permanently signed pilot release',()=>{
  assert.equal(releaseFromGitHub(release,'2.9.1').version,'2.9.2')
  assert.equal(releaseFromGitHub(release,'2.9.2'),null)
 })
+
+test('2.9.2 receives only the official 2.9.3 APK and 2.9.3 is not offered its own release',()=>{
+ const tag='android-v2.9.3',url='https://github.com/'+RELEASE_REPO+'/releases/download/'+tag+'/CYIENT-Connect.apk'
+ const release={tag_name:tag,draft:false,prerelease:false,assets:[{name:'CYIENT-Connect.apk',browser_download_url:url}]}
+ assert.equal(releaseFromGitHub(release,'2.9.2').url,url)
+ assert.equal(releaseFromGitHub(release,'2.9.3'),null)
+})
+test('2.9.3 ships without the third-party crash monitoring SDK',()=>{
+ const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'))
+ const lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'))
+ const app=JSON.parse(readFileSync(new URL('../app.json',import.meta.url),'utf8'))
+ assert.equal(lock.version,pkg.version)
+ assert.equal(lock.packages[''].version,pkg.version)
+ assert.equal(app.expo.android.versionCode,15)
+ assert.equal(app.expo.version,'2.9.3')
+ assert.equal(Object.keys(lock.packages).some(name=>/sentry/i.test(name)),false)
+ assert.equal(JSON.stringify(app.expo.plugins).includes('@sentry/'),false)
+})

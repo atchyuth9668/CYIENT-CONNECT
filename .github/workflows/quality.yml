@@ -1,7 +1,7 @@
 name: Quality checks
 on:
   push:
-    branches: [main]
+    branches: [main, phase-3-android-v293-no-monitoring]
   pull_request:
 permissions:
   contents: read

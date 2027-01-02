@@ -1,7 +1,7 @@
 name: Android personal pilot
 on:
   push:
-    branches: [android-pilot, phase-2-operational-excellence, phase-3-enterprise-readiness]
+    branches: [android-pilot, phase-2-operational-excellence, phase-3-enterprise-readiness, phase-3-android-v293-no-monitoring]
     paths-ignore:
       - .github/workflows/android-pilot.yml
       - .github/workflows/android-native-smoke.yml
@@ -72,6 +72,20 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/CYIENT-Connect-Pilot.apk | tee dist/apk-info.txt
           grep -F "package: name='com.cyientconnect.mobile.pilot'" dist/apk-info.txt
           if [[ "$GITHUB_REF" == "refs/heads/phase-2-operational-excellence" || "$GITHUB_REF" == "refs/heads/phase-3-enterprise-readiness" ]]; then test "$(cat dist/signing-mode.txt)" = permanent; fi
+          if [[ "$GITHUB_REF" == "refs/heads/phase-3-android-v293-no-monitoring" ]]; then
+            test "$(cat dist/signing-mode.txt)" = permanent
+            grep -Fq "versionName='2.9.3'" dist/apk-info.txt
+            grep -Fq "versionCode='15'" dist/apk-info.txt
+            # Release must not contain a Sentry SDK or destination.
+            unzip -Z1 dist/CYIENT-Connect-Pilot.apk > "$RUNNER_TEMP/cyient-v293-entries.txt"
+            if grep -qi 'sentry' "$RUNNER_TEMP/cyient-v293-entries.txt"; then echo 'Unexpected Sentry APK entry'; exit 1; fi
+            unzip -p dist/CYIENT-Connect-Pilot.apk 'classes*.dex' > "$RUNNER_TEMP/cyient-v293-dex"
+            if grep -aFq 'Lio/sentry/' "$RUNNER_TEMP/cyient-v293-dex"; then echo 'Unexpected Sentry native classes'; exit 1; fi
+            unzip -p dist/CYIENT-Connect-Pilot.apk assets/index.android.bundle > "$RUNNER_TEMP/cyient-v293-bundle"
+            if grep -aiEq 'ingest\.(us\.)?sentry\.io|@sentry/react-native' "$RUNNER_TEMP/cyient-v293-bundle"; then echo 'Unexpected Sentry bundle destination or SDK'; exit 1; fi
+            rm -f "$RUNNER_TEMP/cyient-v293-entries.txt" "$RUNNER_TEMP/cyient-v293-dex" "$RUNNER_TEMP/cyient-v293-bundle"
+            echo 'Verified no Sentry SDK entries, native classes, or ingestion destination in exact signed v2.9.3 APK.'
+          fi
           unzip -l dist/CYIENT-Connect-Pilot.apk | grep -F 'assets/index.android.bundle'
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree dist/CYIENT-Connect-Pilot.apk AndroidManifest.xml > dist/manifest-info.txt
           grep -F 'expo.modules.updates.ENABLED' dist/manifest-info.txt
