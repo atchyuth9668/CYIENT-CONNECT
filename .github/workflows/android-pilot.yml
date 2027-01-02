@@ -1,7 +1,7 @@
 name: Android personal pilot
 on:
   push:
-    branches: [android-pilot, phase-2-operational-excellence, phase-3-enterprise-readiness]
+    branches: [android-pilot, phase-2-operational-excellence, phase-3-enterprise-readiness, phase-3-production-monitoring-candidate]
     paths-ignore:
       - .github/workflows/android-pilot.yml
       - .github/workflows/android-native-smoke.yml
@@ -58,6 +58,11 @@ jobs:
           CYIENT_ANDROID_KEYSTORE_B64: ${{ secrets.CYIENT_ANDROID_KEYSTORE_B64 }}
           CYIENT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.CYIENT_ANDROID_KEYSTORE_PASSWORD }}
           EXPO_PUBLIC_CYIENT_EAS_UPDATES: '1'
+          # The separately reviewed candidate only; publishing remains disabled on this branch.
+          EXPO_PUBLIC_CYIENT_SENTRY_PRODUCTION: ${{ github.ref == 'refs/heads/phase-3-production-monitoring-candidate' && '1' || '0' }}
+          EXPO_PUBLIC_SENTRY_PRODUCTION_DSN: ${{ github.ref == 'refs/heads/phase-3-production-monitoring-candidate' && secrets.CYIENT_SENTRY_PRODUCTION_DSN || '' }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+          SENTRY_DISABLE_NATIVE_AUTO_UPLOAD: 'true'
         run: npm run android:apk
       - name: Decide if this is a permanent release
         id: release_mode
@@ -72,6 +77,15 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging dist/CYIENT-Connect-Pilot.apk | tee dist/apk-info.txt
           grep -F "package: name='com.cyientconnect.mobile.pilot'" dist/apk-info.txt
           if [[ "$GITHUB_REF" == "refs/heads/phase-2-operational-excellence" || "$GITHUB_REF" == "refs/heads/phase-3-enterprise-readiness" ]]; then test "$(cat dist/signing-mode.txt)" = permanent; fi
+          if [[ "$GITHUB_REF" == "refs/heads/phase-3-production-monitoring-candidate" ]]; then
+            test "$(cat dist/signing-mode.txt)" = permanent
+            grep -Fq "versionName='2.9.3'" dist/apk-info.txt
+            grep -Fq "versionCode='15'" dist/apk-info.txt
+            unzip -p dist/CYIENT-Connect-Pilot.apk assets/index.android.bundle > "$RUNNER_TEMP/cyient-candidate.bundle"
+            grep -aFq 'o4512701684383744.ingest.us.sentry.io/4512701844619264' "$RUNNER_TEMP/cyient-candidate.bundle"
+            rm -f "$RUNNER_TEMP/cyient-candidate.bundle"
+            echo 'Verified exact approved monitoring target in candidate APK.'
+          fi
           unzip -l dist/CYIENT-Connect-Pilot.apk | grep -F 'assets/index.android.bundle'
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree dist/CYIENT-Connect-Pilot.apk AndroidManifest.xml > dist/manifest-info.txt
           grep -F 'expo.modules.updates.ENABLED' dist/manifest-info.txt
