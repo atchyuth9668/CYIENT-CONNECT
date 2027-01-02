@@ -17,13 +17,13 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
-      CANDIDATE_RUN: '53290921281'
-      QUALITY_RUN: '53290921290'
-      CANDIDATE_SHA: abf919cb494e5da20fd26238eff4c5a49330e6ce
-      CANDIDATE_BRANCH: phase-3-android-v293-no-monitoring
-      VERSION: '2.9.3'
-      VERSION_CODE: '15'
-      PREVIOUS_VERSION: '2.9.2'
+      CANDIDATE_RUN: '53313317466'
+      QUALITY_RUN: '53313317568'
+      CANDIDATE_SHA: 1d4fddd06b895352ccc6d5db0ed8e8537d6491bb
+      CANDIDATE_BRANCH: phase-4-mobile-ui-refresh
+      VERSION: '2.10.0'
+      VERSION_CODE: '16'
+      PREVIOUS_VERSION: '2.9.3'
     steps:
       - name: Wait for the exact signed candidate and native smoke
         shell: bash
@@ -35,7 +35,7 @@ jobs:
             if jq -e '.status == "completed"' <<< "$candidate" >/dev/null; then
               jq -e '.conclusion == "success"' <<< "$candidate" >/dev/null
               artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/artifacts?per_page=100" | jq -er '[.artifacts[] | select(.name=="CYIENT-Connect-Android-Pilot" and .expired==false)] | if length==1 then .[0].id else error("Expected exactly one signed APK artifact") end')"
-              [[ "$artifact" =~ ^[0-9]+$ ]]
+              test "$artifact" = 18472121914
               printf 'CANDIDATE_ARTIFACT=%s\n' "$artifact" >> "$GITHUB_ENV"
               echo "Exact candidate completed successfully; unique artifact pinned."
               exit 0
@@ -106,5 +106,5 @@ jobs:
           fi
           mv release/CYIENT-Connect-Pilot.apk release/CYIENT-Connect.apk
           (cd release && sha256sum CYIENT-Connect.apk > SHA256SUMS.txt)
-          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "CYIENT Connect $VERSION" --notes "Verified Android 2.9.3 pilot update: hardened mobile dependencies. Third-party Sentry monitoring is not included. Signed in-place upgrade from v2.9.2, sign-in and recovery screens, and synthetic crash restart passed on Android emulator. Production data and signing identity are unchanged. Physical-device acceptance and broader enterprise gates remain pending." --latest
+          gh release create "$tag" release/CYIENT-Connect.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --title "CYIENT Connect $VERSION" --notes "CYIENT Connect 2.10.0 pilot UI refresh: redesigned sign-in, attendance cards, dashboard metrics, navigation, searchable workspace and light/dark themes. Signed in-place upgrade from 2.9.3, sign-in, password recovery, synthetic crash restart and quality checks passed. No third-party Sentry SDK, database or web deployment changes. Physical-device logged-in visual acceptance and broader enterprise gates remain pending." --latest
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets,url
