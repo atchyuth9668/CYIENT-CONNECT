@@ -48,5 +48,14 @@
     "react-dom": "19.3.0",
     "react-native-web": "0.21.4",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.33"
+    },
+    "react-native-svg": {
+      "css-select": "7.0.0"
+    },
+    "node-forge@<1.5.0": "1.5.0"
   }
 }
